@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login - Zenith School System</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Feather Icons for lightweight icons -->
+  <script src="https://unpkg.com/feather-icons"></script>
+</head>
+
+<body>
+  <div class="auth-container">
+    <div class="auth-card">
+      <div class="brand-header">
+        <div class="brand-logo">
+          <i data-feather="book-open"></i>
+        </div>
+        <h1 class="brand-title">Zenith SMS</h1>
+        <p class="brand-subtitle" id="portalSubtitle">School Management Ecosystem</p>
+        <div style="position: absolute; top: 2rem; right: 2rem;">
+          <button class="btn btn-ghost" onclick="toggleTheme()" id="themeToggle" title="Toggle Theme"
+            style="padding: 10px; border: 1px solid var(--color-border);">
+            <i data-feather="moon" id="themeIcon"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="institute-selector" id="instituteSelector"
+        style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem; background: #f1f5f9; padding: 4px; border-radius: 8px;">
+        <div class="inst-option active" onclick="setInstitute('school')"
+          style="flex: 1; text-align: center; padding: 8px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 600; transition: all 0.2s;">
+          School</div>
+        <div class="inst-option" onclick="setInstitute('college')"
+          style="flex: 1; text-align: center; padding: 8px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 600; transition: all 0.2s;">
+          College</div>
+        <div class="inst-option" onclick="setInstitute('coaching')"
+          style="flex: 1; text-align: center; padding: 8px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 600; transition: all 0.2s;">
+          Coaching</div>
+      </div>
+
+      <div class="role-selector" id="roleSelector">
+        <div class="role-option active" onclick="setRole('teacher')">Teacher</div>
+        <div class="role-option" onclick="setRole('student')">Student</div>
+        <div class="role-option" onclick="setRole('parent')">Parent</div>
+      </div>
+
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="input-group">
+          <label class="input-label">Username / ID</label>
+          <input type="text" id="userId" class="input-field" placeholder="Enter your ID" required />
+        </div>
+        <div class="input-group">
+          <label class="input-label">Password</label>
+          <input type="password" id="password" class="input-field" placeholder="••••••••" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">
+          Access Portal <i data-feather="arrow-right" style="margin-left:8px; width:16px;"></i>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    feather.replace();
+
+    // 1. Mock Database of Users
+    const USER_DB = [
+      { id: 'admin', pass: 'admin123', role: 'admin', name: 'Super Admin', title: 'Owner' },
+      { id: 'teacher', pass: 'teach123', role: 'teacher', name: 'Mrs. Verma', title: 'Senior Maths Teacher' },
+      { id: 'student', pass: 'learn123', role: 'student', name: 'Rahul Kumar', title: 'Class 10-A' },
+      { id: 'parent', pass: 'care123', role: 'parent', name: 'Mr. Kumar', title: 'Parent of Rahul' }
+    ];
+
+    let selectedRoleInUI = 'teacher';
+    let selectedInstitute = 'school';
+
+    function setInstitute(inst) {
+      selectedInstitute = inst;
+      document.querySelectorAll('.inst-option').forEach(el => {
+        el.classList.remove('active');
+        el.style.background = 'transparent';
+        el.style.color = 'var(--color-text-muted)';
+      });
+      const activeEl = event.target;
+      activeEl.classList.add('active');
+      activeEl.style.background = 'white';
+      activeEl.style.color = 'var(--color-primary)';
+      activeEl.style.boxShadow = 'var(--shadow-sm)';
+
+      // Update Subtitle
+      const subtitle = document.querySelector('.brand-subtitle');
+      if (inst === 'school') subtitle.textContent = 'School Management Ecosystem';
+      else if (inst === 'college') subtitle.textContent = 'College Management Ecosystem';
+      else if (inst === 'coaching') subtitle.textContent = 'Coaching Management Ecosystem';
+    }
+
+    // Initialize style for active inst option
+    document.addEventListener('DOMContentLoaded', () => {
+      const active = document.querySelector('.inst-option.active');
+      if (active) {
+        active.style.background = 'white';
+        active.style.color = 'var(--color-primary)';
+        active.style.boxShadow = 'var(--shadow-sm)';
+      }
+    });
+
+    function setRole(role) {
+      selectedRoleInUI = role;
+      // Update UI tabs
+      document.querySelectorAll('.role-option').forEach(el => el.classList.remove('active'));
+      event.target.classList.add('active');
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+
+      const userIdInput = document.getElementById('userId').value.trim();
+      const passwordInput = document.getElementById('password').value.trim();
+
+      const btn = e.target.querySelector('button');
+      const originalText = btn.innerHTML;
+
+      btn.innerHTML = 'Authenticating...';
+      btn.style.opacity = '0.8';
+
+      // Simulate network delay
+      setTimeout(() => {
+        // 2. Validate Credentials
+        const user = USER_DB.find(u => u.id === userIdInput && u.pass === passwordInput);
+
+        if (user) {
+          // Rule: Admins (Owner) can log in from any portal.
+          if (user.role !== 'admin' && user.role !== selectedRoleInUI) {
+            showError(btn, originalText, `Error: User '${userIdInput}' is not a ${selectedRoleInUI}. Please select the ${user.role} tab.`);
+            return;
+          }
+
+          // Success: Save user session
+          localStorage.setItem('userRole', user.role);
+          localStorage.setItem('instituteType', selectedInstitute);
+          localStorage.setItem('userData', JSON.stringify(user));
+
+          btn.innerHTML = 'Success! Redirecting...';
+          btn.style.backgroundColor = '#10b981'; // Green
+
+          setTimeout(() => {
+            window.location.href = 'dashboard.html';
+          }, 800);
+
+        } else {
+          // Failure
+          showError(btn, originalText, 'Invalid Username or Password');
+        }
+      }, 800);
+    }
+
+    function showError(btn, originalButtonContent, message) {
+      btn.innerHTML = originalButtonContent;
+      btn.style.opacity = '1';
+      alert(message); // Simple alert for now, or use a toast in future
+    }
+
+    // Theme Logic
+    function toggleTheme() {
+      const html = document.documentElement;
+      const currentTheme = html.getAttribute('data-theme') || 'light';
+      const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+      html.setAttribute('data-theme', newTheme);
+      localStorage.setItem('zenith_theme', newTheme);
+      updateThemeIcon(newTheme);
+    }
+
+    function updateThemeIcon(theme) {
+      const icon = document.getElementById('themeIcon');
+      if (theme === 'dark') {
+        icon.setAttribute('data-feather', 'sun');
+      } else {
+        icon.setAttribute('data-feather', 'moon');
+      }
+      feather.replace();
+    }
+
+    // Init Theme
+    const savedTheme = localStorage.getItem('zenith_theme') || 'light';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    updateThemeIcon(savedTheme);
+  </script>
+</body>
+
+</html>

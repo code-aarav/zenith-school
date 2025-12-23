@@ -1,0 +1,3249 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard - Zenith School System</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/feather-icons"></script>
+  <!-- Chart.js for Analytics -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+  <!-- Mobile Menu Toggle -->
+  <button class="menu-toggle" onclick="toggleSidebar()" aria-label="Toggle Menu">
+    <i data-feather="menu"></i>
+  </button>
+
+  <!-- Sidebar Overlay (Mobile) -->
+  <div class="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <i data-feather="book-open"></i> Zenith SMS
+      </div>
+
+      <nav id="sidebarNav">
+        <!-- Injected via JS based on Role -->
+      </nav>
+
+      <div style="margin-top: auto; padding-top: 1rem; border-top: 1px solid #e2e8f0;">
+        <div class="nav-item" onclick="logout()" style="color: var(--color-danger);">
+          <i data-feather="log-out"></i> Logout
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="top-bar">
+        <div>
+          <h2 id="pageTitle">Dashboard</h2>
+          <p class="brand-subtitle" id="currentDate">Monday, 15 Dec 2025</p>
+        </div>
+        <div style="margin-left: 2rem; margin-right: auto; display: flex; align-items: center;">
+          <button class="btn btn-ghost" onclick="toggleTheme()" id="themeToggle" title="Toggle Theme"
+            style="padding: 10px;">
+            <i data-feather="moon" id="themeIcon"></i>
+          </button>
+        </div>
+        <div class="user-profile" onclick="toggleProfileMenu(event)">
+          <div style="text-align: right;">
+            <div style="font-weight: 600;" id="userName">Admin User</div>
+            <div style="font-size: 0.8rem; color: var(--color-text-muted);" id="userRoleDetail">
+              Administrator</div>
+          </div>
+          <div class="avatar">A</div>
+
+          <!-- Dropdown Menu -->
+          <div class="profile-menu" id="profileMenu">
+            <div class="menu-item" onclick="showAbout(event)">
+              <i data-feather="info" style="width: 16px;"></i> About System
+            </div>
+            <div class="menu-divider"></div>
+            <div class="menu-item danger" onclick="logout()">
+              <i data-feather="log-out" style="width: 16px;"></i> Logout
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Dynamic Content Area -->
+      <div id="contentArea">
+        <!-- Rendered by JS -->
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container"
+    style="position: fixed; top: 80px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 10px;">
+  </div>
+
+  <style>
+    /* Toast Animation */
+    .toast {
+      background: white;
+      border-left: 4px solid var(--color-primary);
+      padding: 1rem 1.5rem;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      display: flex;
+      align-items: flex-start;
+      gap: 1rem;
+      width: 350px;
+      animation: slideInRight 0.3s ease-out;
+      transition: all 0.3s;
+      opacity: 0;
+      transform: translateX(100%);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    @keyframes slideInRight {
+      from {
+        transform: translateX(100%);
+        opacity: 0;
+      }
+
+      to {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+  </style>
+
+  <!-- CRUD Modal -->
+  <div id="crudModal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modalTitle">Create New Record</h3>
+        <button class="modal-close" onclick="closeCrudModal()">&times;</button>
+      </div>
+      <form id="crudForm" onsubmit="handleCrudSubmit(event)">
+        <div id="formFields">
+          <!-- Dynamically generated -->
+        </div>
+        <div style="margin-top: 2rem; display: flex; gap: 1rem; justify-content: flex-end;">
+          <button type="button" class="btn btn-ghost" onclick="closeCrudModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="modalSubmitBtn">Create</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <script>
+    // System Logic
+    feather.replace();
+
+    // Auth Check
+    const role = localStorage.getItem('userRole');
+    const userDataStr = localStorage.getItem('userData');
+
+    if (!role || !userDataStr) {
+      window.location.href = 'index.html';
+      // Stop execution
+      throw new Error("Unauthorized");
+    }
+
+    const instType = localStorage.getItem('instituteType') || 'school';
+    const currentUser = JSON.parse(userDataStr);
+
+    // Terminology Map
+    const TERMS = {
+      school: { class: 'Class', student: 'Student', teacher: 'Teacher', name: 'School' },
+      college: { class: 'Semester', student: 'Scholar', teacher: 'Professor', name: 'College' },
+      coaching: { class: 'Batch', student: 'Aspirant', teacher: 'Tutor', name: 'Coaching' }
+    };
+
+    const currentTerms = TERMS[instType];
+
+    // Theme Logic
+    function toggleTheme() {
+      const html = document.documentElement;
+      const currentTheme = html.getAttribute('data-theme') || 'light';
+      const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+      html.setAttribute('data-theme', newTheme);
+      localStorage.setItem('zenith_theme', newTheme);
+      updateThemeIcon(newTheme);
+    }
+
+    function updateThemeIcon(theme) {
+      const icon = document.getElementById('themeIcon');
+      if (theme === 'dark') {
+        icon.setAttribute('data-feather', 'sun');
+      } else {
+        icon.setAttribute('data-feather', 'moon');
+      }
+      feather.replace();
+    }
+
+    // Init Theme
+    const savedTheme = localStorage.getItem('zenith_theme') || 'light';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    updateThemeIcon(savedTheme);
+
+    // Terminology Helper
+    function t(text) {
+      if (instType === 'school') return text;
+      return text.replace(/Students/g, currentTerms.student + 's')
+        .replace(/Student/g, currentTerms.student)
+        .replace(/Teachers/g, currentTerms.teacher + 's')
+        .replace(/Teacher/g, currentTerms.teacher)
+        .replace(/Classes/g, currentTerms.class + 's')
+        .replace(/Class/g, currentTerms.class);
+    }
+
+    // UI Init
+    document.getElementById('userName').textContent = currentUser.name;
+    document.getElementById('userRoleDetail').textContent = `${instType.charAt(0).toUpperCase() + instType.slice(1)} ${currentUser.title || role.toUpperCase()}`;
+    document.querySelector('.avatar').textContent = currentUser.name[0];
+
+    // Update Sidebar Header
+    const branding = document.querySelector('.sidebar-header');
+    branding.innerHTML = `<i data-feather="book-open"></i> Zenith ${currentTerms.name}`;
+    branding.innerHTML += `<div style="font-size: 0.65rem; background: rgba(255,255,255,0.2); padding: 2px 6px; border-radius: 4px; margin-left: auto;">${instType.toUpperCase()}</div>`;
+
+    // --- CRUD State & Data ---
+    const APP_STATE = {
+      students: JSON.parse(localStorage.getItem('zenith_students')) || [
+        { id: '101', name: 'Rahul Kumar', class: '10-A', parent: 'Mr. Kumar (F)' },
+        { id: '102', name: 'Sneha Gupta', class: '10-A', parent: 'Mrs. Gupta (M)' },
+        { id: '103', name: 'Vikram Singh', class: '12-B', parent: 'Capt. Singh (F)' },
+        { id: '104', name: 'Ananya Roy', class: '9-C', parent: 'Dr. Roy (M)' },
+        { id: '105', name: 'Zain Ahmed', class: '11-A', parent: 'Mr. Ahmed (F)' }
+      ],
+      staff: JSON.parse(localStorage.getItem('zenith_staff')) || [
+        { id: 'T-001', name: 'Mrs. Verma', subject: 'Mathematics', contact: '9876543210' },
+        { id: 'T-002', name: 'Mr. Robert', subject: 'English', contact: '9876543211' },
+        { id: 'T-003', name: 'Ms. Priya', subject: 'Science', contact: '9876543212' },
+        { id: 'T-004', name: 'Mr. Das', subject: 'History', contact: '9876543213' }
+      ],
+      visitors: JSON.parse(localStorage.getItem('zenith_visitors')) || [
+        { id: 'V-001', name: 'Mr. Ramesh Gupta', purpose: 'Fee Enquiry', meeting: 'Director', in: '10:30 AM', out: '-', status: 'In Campus' },
+        { id: 'V-002', name: 'Courier (BlueDart)', purpose: 'Package Delivery', meeting: 'Reception', in: '11:15 AM', out: '11:20 AM', status: 'Checked Out' }
+      ],
+      enquiries: JSON.parse(localStorage.getItem('zenith_enquiries')) || [
+        { id: 'E-001', parent: 'Suresh Kumar', child: 'Riya Kumar', class: 'Class 1', mobile: '9876500001', status: 'Pending', follow: 'Dec 18, 2025' },
+        { id: 'E-002', parent: 'Anita Desai', child: 'Kabir Desai', class: 'Class 6', mobile: '9876500002', status: 'Form Sold', follow: 'Dec 20, 2025' }
+      ],
+      classes: JSON.parse(localStorage.getItem('zenith_classes')) || [
+        { id: 'C-001', cls: 'Class 10', sections: 'A, B, C', teachers: 'Mrs. Verma, Mr. Singh', count: '120' },
+        { id: 'C-002', cls: 'Class 9', sections: 'A, B', teachers: 'Ms. Priya', count: '85' },
+        { id: 'C-003', cls: 'Class 8', sections: 'A, B, C, D', teachers: 'Mr. Das', count: '140' }
+      ],
+      subjects: JSON.parse(localStorage.getItem('zenith_subjects')) || [
+        { id: 'S-001', name: 'Mathematics', code: 'MATH101', type: 'Theory', usage: 'All' },
+        { id: 'S-002', name: 'Physics', code: 'PHY101', type: 'Theory + Practical', usage: 'All' },
+        { id: 'S-003', name: 'Chemistry', code: 'CHEM101', type: 'Theory + Practical', usage: 'All' }
+      ],
+      books: JSON.parse(localStorage.getItem('zenith_books')) || [
+        { id: 'B-001', title: 'The Great Gatsby', author: 'F. Scott Fitzgerald', isbn: '9780743273565', status: 'Available' },
+        { id: 'B-002', title: '1984', author: 'George Orwell', isbn: '9780451524935', status: 'Issued' }
+      ],
+      routes: JSON.parse(localStorage.getItem('zenith_routes')) || [
+        { id: 'R-001', title: 'Route 1: City Center', fare: '1500', vehicle: 'Bus 1 (MH-12-AB-1234)' },
+        { id: 'R-002', title: 'Route 2: North Extension', fare: '1800', vehicle: 'Bus 2 (MH-12-AB-5678)' }
+      ],
+      vehicles: JSON.parse(localStorage.getItem('zenith_vehicles')) || [
+        { id: 'V-001', vehicle_no: 'MH-12-AB-1234', model: 'Tata Starbus', driver: 'Raju Singh', contact: '9800000001' },
+        { id: 'V-002', vehicle_no: 'MH-12-AB-5678', model: 'Ashok Leyland', driver: 'Suresh Patil', contact: '9800000002' }
+      ],
+      calls: JSON.parse(localStorage.getItem('zenith_calls')) || [
+        { id: 'C-001', name: 'Mrs. Sharma', type: 'Incoming', time: '10:05 AM', purpose: 'Bus Delay Complaint', action: 'Pending' },
+        { id: 'C-002', name: 'Education Dept', type: 'Outgoing', time: '09:30 AM', purpose: 'Resolve Query', action: 'Done' }
+      ],
+      transactions: JSON.parse(localStorage.getItem('zenith_transactions')) || [
+        { id: '#REC-2024-001', student: 'Rahul Kumar', class: '10-A', amount: '₹12,400', date: 'Dec 15, 2025', status: 'Paid' },
+        { id: '#REC-2024-002', student: 'Sneha Gupta', class: '10-A', amount: '₹8,400', date: 'Dec 16, 2025', status: 'Pending' },
+        { id: '#REC-2024-003', student: 'Vikram Singh', class: '12-B', amount: '₹15,000', date: 'Dec 18, 2025', status: 'Paid' }
+      ]
+    };
+
+    function syncStorage() {
+      localStorage.setItem('zenith_students', JSON.stringify(APP_STATE.students));
+      localStorage.setItem('zenith_staff', JSON.stringify(APP_STATE.staff));
+      localStorage.setItem('zenith_visitors', JSON.stringify(APP_STATE.visitors));
+      localStorage.setItem('zenith_enquiries', JSON.stringify(APP_STATE.enquiries));
+      localStorage.setItem('zenith_classes', JSON.stringify(APP_STATE.classes));
+      localStorage.setItem('zenith_subjects', JSON.stringify(APP_STATE.subjects));
+      localStorage.setItem('zenith_books', JSON.stringify(APP_STATE.books));
+      localStorage.setItem('zenith_routes', JSON.stringify(APP_STATE.routes));
+      localStorage.setItem('zenith_vehicles', JSON.stringify(APP_STATE.vehicles));
+      localStorage.setItem('zenith_calls', JSON.stringify(APP_STATE.calls));
+      localStorage.setItem('zenith_transactions', JSON.stringify(APP_STATE.transactions));
+      // Messages are handled separately to allow event triggers
+    }
+
+    // --- Broadcast System ---
+    function sendBroadcastMessage() {
+      const title = document.getElementById('msg-title').value;
+      const body = document.getElementById('msg-body').value;
+      const date = document.getElementById('msg-date').value;
+
+      const recipientCheckboxes = document.querySelectorAll('#msg-recipients input[type="checkbox"]:checked');
+      const recipients = Array.from(recipientCheckboxes).map(cb => cb.value).join(', ');
+
+      if (!title || !body) {
+        alert('Please fill in title and message body.');
+        return;
+      }
+
+      const existingMessages = JSON.parse(localStorage.getItem('zenith_messages')) || [];
+      const newMessage = {
+        id: Date.now(),
+        title,
+        body,
+        date,
+        recipients,
+        sender: 'Teacher',
+        read: false
+      };
+
+      existingMessages.unshift(newMessage);
+      localStorage.setItem('zenith_messages', JSON.stringify(existingMessages));
+
+      // Trigger update in THIS tab
+      handleNewMessage(newMessage);
+
+      // Clear Form
+      document.getElementById('msg-title').value = '';
+      document.getElementById('msg-body').value = '';
+      alert('Message Broadcasted Successfully!');
+      refreshCurrentView(); // Reload to show in history if applicable
+    }
+
+    function handleNewMessage(msg) {
+      showToast(`New Message from ${msg.sender}`, msg.title);
+      // Optional: Play sound
+    }
+
+    function showToast(title, message) {
+      const container = document.getElementById('toast-container');
+
+      const toast = document.createElement('div');
+      toast.className = 'toast show';
+      toast.innerHTML = `
+        <div style="color: var(--color-primary); margin-top: 2px;"><i data-feather="bell" style="width: 20px;"></i></div>
+        <div>
+          <h4 style="margin: 0; font-size: 0.95rem; margin-bottom: 4px;">${title}</h4>
+          <p style="margin: 0; font-size: 0.85rem; color: var(--color-text-muted);">${message}</p>
+        </div>
+        <button onclick="this.parentElement.remove()" style="margin-left: auto; background: none; border: none; cursor: pointer; color: #94a3b8;">&times;</button>
+      `;
+
+      container.appendChild(toast);
+      feather.replace();
+
+      // Auto remove
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(100%)';
+        setTimeout(() => toast.remove(), 300);
+      }, 5000);
+    }
+
+    // Listen for Broadcasts in OTHER tabs
+    window.addEventListener('storage', (event) => {
+      if (event.key === 'zenith_messages') {
+        const newValue = JSON.parse(event.newValue);
+        const oldValue = JSON.parse(event.oldValue || '[]');
+
+        if (newValue.length > oldValue.length) {
+          const latestMsg = newValue[0];
+          handleNewMessage(latestMsg);
+        }
+      }
+    });
+
+
+    // --- CRUD Actions ---
+    let currentModule = '';
+    let editId = null;
+    let currentActiveModuleId = '';
+    let currentSearchQuery = ''; // Global search state
+
+    function openCrudModal(module, id = null) {
+      currentModule = module;
+      editId = id;
+      const modal = document.getElementById('crudModal');
+      const title = document.getElementById('modalTitle');
+      const formFields = document.getElementById('formFields');
+      const submitBtn = document.getElementById('modalSubmitBtn');
+
+      title.textContent = id ? `Update ${module.slice(0, -1).toUpperCase()}` : `Create New ${module.slice(0, -1).toUpperCase()}`;
+      submitBtn.textContent = id ? 'Update' : 'Create';
+
+      const item = id ? APP_STATE[module].find(i => i.id === id) : {};
+
+      let fieldsHTML = '';
+      const config = {
+        students: ['id', 'name', 'class', 'parent'],
+        staff: ['id', 'name', 'subject', 'contact'],
+        visitors: ['id', 'name', 'purpose', 'meeting', { key: 'in', label: 'In Time' }, { key: 'status', label: 'Status' }],
+        enquiries: ['id', 'parent', 'child', 'class', 'mobile', 'status', { key: 'follow', label: 'Follow Up', type: 'date' }],
+        classes: ['id', { key: 'cls', label: 'Class' }, 'sections', { key: 'teachers', label: 'Class Teachers' }, { key: 'count', type: 'number' }],
+        subjects: ['id', { key: 'name', label: 'Subject Name' }, 'code', 'type'],
+        books: ['id', 'title', 'author', 'isbn', 'status'],
+        routes: ['id', { key: 'title', label: 'Route Title' }, { key: 'fare', type: 'number' }, 'vehicle'],
+        vehicles: ['id', { key: 'vehicle_no', label: 'Vehicle No' }, 'model', { key: 'driver', label: 'Driver Name' }, 'contact']
+      };
+
+      config[module].forEach(field => {
+        const key = typeof field === 'string' ? field : field.key;
+        const label = typeof field === 'string' ? field.charAt(0).toUpperCase() + field.slice(1) : field.label;
+        const type = field.type || (key.toLowerCase().includes('date') ? 'date' : 'text');
+
+        fieldsHTML += `
+          <div class="input-group">
+            <label class="input-label">${label}</label>
+            <input type="${type}" name="${key}" class="input-field" value="${item[key] || ''}" required 
+              ${key === 'id' && id ? 'readonly style="background: #f1f5f9"' : ''}>
+          </div>
+        `;
+      });
+
+      formFields.innerHTML = fieldsHTML;
+      modal.classList.add('active');
+    }
+
+
+    function closeCrudModal() {
+      document.getElementById('crudModal').classList.remove('active');
+    }
+
+    function handleCrudSubmit(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const data = Object.fromEntries(formData.entries());
+
+      if (editId) {
+        const index = APP_STATE[currentModule].findIndex(i => i.id === editId);
+        APP_STATE[currentModule][index] = data;
+      } else {
+        // Simple check for duplicate ID
+        if (APP_STATE[currentModule].some(i => i.id === data.id)) {
+          alert('ID already exists!');
+          return;
+        }
+        APP_STATE[currentModule].push(data);
+      }
+
+      syncStorage();
+      closeCrudModal();
+      refreshCurrentView();
+    }
+
+    function handleSearch(query) {
+      currentSearchQuery = query.toLowerCase();
+      refreshCurrentView();
+    }
+
+    function deleteItem(module, id) {
+      if (confirm(`Are you sure you want to delete this ${module.slice(0, -1).toUpperCase()}?`)) {
+        // Use loose comparison or string coercion for safety
+        APP_STATE[module] = APP_STATE[module].filter(i => String(i.id) !== String(id));
+        syncStorage();
+        refreshCurrentView();
+      }
+    }
+
+    function refreshCurrentView() {
+      if (!currentActiveModuleId) return;
+
+      // Complex modules with internal tabs
+      if (currentActiveModuleId === 'student-info' || currentActiveModuleId === 'hr') {
+        const activeTab = document.getElementById('tab-students')?.classList.contains('btn-primary') ? 'students' : 'staff';
+        switchUserTab(activeTab);
+      } else if (currentActiveModuleId === 'fees') {
+        renderFeesTable();
+      } else if (currentActiveModuleId === 'front-office') {
+        const activeBtn = document.querySelector('[id^="tab-"].btn-primary');
+        if (activeBtn) {
+          const tab = activeBtn.id.replace('tab-', '');
+          if (tab === 'visitors') renderVisitorTable();
+          else if (tab === 'enquiries') renderEnquiriesTable();
+          else switchFrontOfficeTab(tab);
+        }
+      } else if (currentActiveModuleId === 'library') {
+        const activeBtn = document.querySelector('[id^="tab-"].btn-primary');
+        if (activeBtn) {
+          const tab = activeBtn.id.replace('tab-', '');
+          if (tab === 'books') renderBooksTable();
+          else switchLibraryTab(tab);
+        }
+      } else if (currentActiveModuleId === 'transport') {
+        const activeBtn = document.querySelector('[id^="tab-"].btn-primary');
+        if (activeBtn) {
+          const tab = activeBtn.id.replace('tab-', '');
+          if (tab === 'routes') renderRoutesTable();
+          else if (tab === 'vehicles') renderVehiclesTable();
+          else switchTransportTab(tab);
+        }
+      } else if (currentActiveModuleId === 'academics') {
+        const activeBtn = document.querySelector('[id^="tab-"].btn-primary');
+        if (activeBtn) switchAcademicsTab(activeBtn.id.replace('tab-', ''));
+      } else {
+        // Simple/Generic modules or "View as" previews
+        loadModule(currentActiveModuleId);
+      }
+    }
+
+
+
+    // Navigation Config
+    // Navigation Config (Aligned with school management.md)
+    const navItems = {
+      admin: [
+        { id: 'dashboard', icon: 'grid', label: 'Dashboard' },
+        { id: 'front-office', icon: 'phone', label: 'Front Office' },
+        { id: 'student-info', icon: 'users', label: 'Student Info' },
+
+        { id: 'fees', icon: 'dollar-sign', label: 'Fees Collection' },
+        { id: 'attendance', icon: 'check-circle', label: 'Attendance' },
+        { id: 'examinations', icon: 'clipboard', label: 'Examinations' },
+        { id: 'academics', icon: 'book', label: 'Academics' },
+        { id: 'hr', icon: 'briefcase', label: 'Human Resource' },
+        { id: 'communicate', icon: 'message-square', label: 'Communicate' },
+        { id: 'library', icon: 'book-open', label: 'Library' },
+        { id: 'transport', icon: 'truck', label: 'Transport' },
+        { id: 'reports', icon: 'bar-chart-2', label: 'Reports' },
+        { id: 'settings', icon: 'settings', label: 'System Settings' },
+        { separator: true },
+        { id: 'teacher-view', icon: 'eye', label: 'View as Teacher' },
+        { id: 'student-view', icon: 'eye', label: 'View as Student' },
+        { id: 'parent-view', icon: 'eye', label: 'View as Parent' }
+      ],
+      teacher: [
+        { id: 'classes', icon: 'grid', label: 'My Classes' },
+        { id: 'attendance', icon: 'check-square', label: 'Attendance' },
+        { id: 'exams', icon: 'edit-3', label: 'Examinations' },
+        { id: 'homework', icon: 'book', label: 'Homework' },
+        { id: 'study-material', icon: 'download', label: 'Download Center' },
+        { id: 'communicate', icon: 'message-circle', label: 'Communicate' }
+      ],
+      student: [
+        { id: 'overview', icon: 'home', label: 'Overview' },
+        { id: 'fees', icon: 'credit-card', label: 'My Fees' },
+        { id: 'class-timetable', icon: 'calendar', label: 'Timetable' },
+        { id: 'homework', icon: 'book', label: 'Homework' },
+        { id: 'report-card', icon: 'file-text', label: 'Report Card' }
+      ],
+      parent: [
+        { id: 'child-overview', icon: 'users', label: 'My Children' },
+        { id: 'pay-fees', icon: 'credit-card', label: 'Pay Fees' },
+        { id: 'notice-board', icon: 'bell', label: 'Notice Board' }
+      ]
+    };
+
+    // Render Sidebar
+    const navContainer = document.getElementById('sidebarNav');
+    const roleNav = navItems[role] || navItems.admin;
+
+    // Clear existing
+    navContainer.innerHTML = '';
+
+    roleNav.forEach(item => {
+      if (item.separator) {
+        const sep = document.createElement('div');
+        sep.className = 'nav-separator';
+        sep.style.margin = '1rem 0';
+        sep.style.borderTop = '1px solid #e2e8f0';
+        navContainer.appendChild(sep);
+        return;
+      }
+      const el = document.createElement('div');
+      el.className = `nav-item`;
+      if (item.id) el.dataset.id = item.id;
+
+      // Dynamic label replacement
+      let processedLabel = item.label;
+      if (instType !== 'school') {
+        processedLabel = processedLabel.replace('Classes', currentTerms.class + 's')
+          .replace('Class', currentTerms.class)
+          .replace('Student', currentTerms.student)
+          .replace('Teacher', currentTerms.teacher);
+      }
+
+      el.innerHTML = `<i data-feather="${item.icon}"></i> ${processedLabel}`;
+      if (item.id) {
+        el.onclick = () => loadModule(item.id);
+      } else {
+        el.onclick = () => alert('This module is available in the full version.');
+      }
+      navContainer.appendChild(el);
+    });
+    feather.replace(); // Re-run for dynamic icons
+
+    // Render Dashboard Content (Mock)
+    const contentArea = document.getElementById('contentArea');
+
+    // Initial Load (Deferred)
+    setTimeout(() => {
+      if (roleNav[0] && roleNav[0].id) {
+        loadModule(roleNav[0].id);
+      } else {
+        // Fallback for old config if any
+        loadModule('dashboard');
+      }
+    }, 50);
+
+    // --- Router Function ---
+    function loadModule(moduleId) {
+      if (!moduleId) return;
+      currentActiveModuleId = moduleId;
+
+      // 1. Update Active State in Sidebar
+      document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+      const activeBtn = document.querySelector(`.nav-item[data-id="${moduleId}"]`);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      const contentArea = document.getElementById('contentArea');
+      const titleEl = document.getElementById('pageTitle');
+
+      if (activeBtn) {
+        titleEl.textContent = activeBtn.textContent.trim();
+      }
+
+      // 2. Render Content based on Module ID
+      // SPECIAL SUPER ADMIN ROLE VIEWS
+      if (role === 'admin') {
+        const backBtn = `<button class="btn" style="padding: 4px 12px; font-size: 0.8rem; background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; margin-bottom: 1rem;" onclick="loadModule('dashboard')">
+          <i data-feather="arrow-left" style="width:14px; margin-right:4px;"></i> Exit Preview
+        </button>`;
+
+        if (moduleId === 'teacher-view') {
+          titleEl.textContent = 'Viewing as Teacher';
+          contentArea.innerHTML = backBtn + renderTeacherDashboard();
+          feather.replace();
+          return;
+        } else if (moduleId === 'student-view') {
+          titleEl.textContent = 'Viewing as Student';
+          contentArea.innerHTML = backBtn + renderStudentOverviewModule();
+          feather.replace();
+          return;
+        } else if (moduleId === 'parent-view') {
+          titleEl.textContent = 'Viewing as Parent';
+          contentArea.innerHTML = backBtn + renderParentChildrenModule();
+          feather.replace();
+          return;
+        }
+      }
+
+      // ADMIN MODULES
+      if (role === 'admin') {
+        if (moduleId === 'dashboard') {
+          contentArea.innerHTML = renderAdminDashboard();
+        } else if (moduleId === 'front-office') {
+          contentArea.innerHTML = renderAdminFrontOfficeModule();
+        } else if (moduleId === 'student-info') {
+          contentArea.innerHTML = renderAdminUsersModule();
+          switchUserTab('students');
+        } else if (moduleId === 'hr') {
+          contentArea.innerHTML = renderAdminUsersModule();
+          switchUserTab('staff');
+        } else if (moduleId === 'fees') {
+          contentArea.innerHTML = renderAdminFeesLayout();
+          renderFeesTable();
+        } else if (moduleId === 'attendance') {
+          contentArea.innerHTML = renderAdminAttendanceModule();
+        } else if (moduleId === 'examinations') {
+          contentArea.innerHTML = renderAdminExaminationsModule();
+        } else if (moduleId === 'communicate') {
+          contentArea.innerHTML = renderAdminCommunicateModule();
+        } else if (moduleId === 'academics') {
+          contentArea.innerHTML = renderAdminAcademicsModule();
+        } else if (moduleId === 'library') {
+          contentArea.innerHTML = renderAdminLibraryModule();
+        } else if (moduleId === 'transport') {
+          contentArea.innerHTML = renderAdminTransportModule();
+        } else {
+          renderPlaceholder(contentArea, titleEl.textContent);
+        }
+      }
+      // TEACHER MODULES
+      else if (role === 'teacher') {
+        if (moduleId === 'classes') {
+          titleEl.textContent = 'My Classes';
+          contentArea.innerHTML = renderTeacherDashboard();
+        } else if (moduleId === 'attendance') {
+          titleEl.textContent = 'Mark Attendance';
+          contentArea.innerHTML = renderTeacherAttendanceModule();
+        } else if (moduleId === 'exams') {
+          titleEl.textContent = 'Examination Management';
+          contentArea.innerHTML = renderTeacherExamsModule();
+        } else if (moduleId === 'homework') {
+          titleEl.textContent = 'Homework & Assignments';
+          contentArea.innerHTML = renderTeacherHomeworkModule();
+        } else if (moduleId === 'study-material') {
+          titleEl.textContent = 'Download Center';
+          contentArea.innerHTML = renderTeacherDownloadCenterModule();
+        } else if (moduleId === 'communicate') {
+          titleEl.textContent = 'Communication';
+          contentArea.innerHTML = renderTeacherCommunicateModule();
+        } else {
+          renderPlaceholder(contentArea, titleEl.textContent);
+        }
+      }
+      // STUDENT MODULES
+      else if (role === 'student') {
+        if (moduleId === 'overview') {
+          titleEl.textContent = 'Dashboard Overview';
+          contentArea.innerHTML = renderStudentOverviewModule();
+        } else if (moduleId === 'fees') {
+          titleEl.textContent = 'My Fees';
+          contentArea.innerHTML = renderStudentFeesModule();
+        } else if (moduleId === 'class-timetable') {
+          titleEl.textContent = 'Class Timetable';
+          contentArea.innerHTML = renderStudentTimetableModule();
+        } else if (moduleId === 'homework') {
+          titleEl.textContent = 'Homework & Assignments';
+          contentArea.innerHTML = renderStudentHomeworkModule();
+        } else if (moduleId === 'report-card') {
+          titleEl.textContent = 'My Report Card';
+          contentArea.innerHTML = renderStudentReportCardModule();
+        } else {
+          renderPlaceholder(contentArea, titleEl.textContent);
+        }
+      }
+      // PARENT MODULES
+      else if (role === 'parent') {
+        if (moduleId === 'child-overview') {
+          titleEl.textContent = 'My Children';
+          contentArea.innerHTML = renderParentChildrenModule();
+        } else if (moduleId === 'pay-fees') {
+          titleEl.textContent = 'Pay Fees';
+          contentArea.innerHTML = renderParentPayFeesModule();
+        } else if (moduleId === 'notice-board') {
+          titleEl.textContent = 'Notice Board';
+          contentArea.innerHTML = renderParentNoticeBoardModule();
+        } else {
+          renderPlaceholder(contentArea, titleEl.textContent);
+        }
+      }
+      // GENERIC FALLBACK
+      else {
+        titleEl.textContent = titleEl.textContent || 'Overview';
+        renderPlaceholder(contentArea, 'Module Under Construction');
+      }
+
+      feather.replace();
+    }
+
+    // --- Views Generators ---
+
+    function renderPlaceholder(container, title) {
+      container.innerHTML = `
+        <div style="text-align: center; padding: 4rem; color: var(--color-text-muted); background: white; border-radius: 12px; border: 2px dashed #e2e8f0;">
+          <i data-feather="tool" style="width: 48px; height: 48px; margin-bottom: 1rem; opacity: 0.5;"></i>
+          <h3>${title}</h3>
+          <p>This module is currently being developed.</p>
+        </div>
+      `;
+    }
+
+    function renderAdminDashboard() {
+      return `
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">Total ${t('Students')}</span>
+            <span class="stat-value">1,240</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">${t('Teachers')} Present</span>
+            <span class="stat-value" style="color: green">58/60</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Fees Collected (Dec)</span>
+            <span class="stat-value">₹8.4L</span>
+          </div>
+        </div>
+        
+        <h3>New Admissions Queue</h3>
+        <div style="background: white; border-radius: 12px; padding: 1.5rem; margin-top: 1rem; box-shadow: var(--shadow-sm);">
+          <table style="width: 100%; text-align: left; border-collapse: collapse;">
+            <thead>
+              <tr style="border-bottom: 2px solid #f1f5f9; color: var(--color-text-muted);">
+                <th style="padding: 10px;">ID</th>
+                <th style="padding: 10px;">Name</th>
+                <th style="padding: 10px;">${t('Grade')}</th>
+                <th style="padding: 10px;">Status</th>
+                <th style="padding: 10px;">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding: 15px 10px;">#ADM-001</td>
+                <td style="padding: 15px 10px;">Aarav Singh</td>
+                <td style="padding: 15px 10px;">${t('Class')} 5</td>
+                <td style="padding: 15px 10px;"><span style="background: #e0f2fe; color: #0284c7; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem;">Pending</span></td>
+            <td style="padding: 15px 10px;"><button class="btn btn-primary" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;" onclick="alert('Opening Student Review...')">Review</button></td>
+          </tr>
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderTeacherDashboard() {
+      return `
+        <div class="stats-grid">
+           <div class="stat-card">
+            <span class="stat-label">Next Class</span>
+            <span class="stat-value" style="font-size: 1.5rem;">Maths (10-A)</span>
+            <span style="font-size: 0.9rem; color: var(--color-text-muted);">Starts in 10 mins</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Pending Homework</span>
+            <span class="stat-value">5 Submissions</span>
+          </div>
+        </div>
+
+        <h3>Take Attendance (Class 10-A)</h3>
+        <div style="background: white; border-radius: 12px; padding: 1.5rem; margin-top: 1rem; margin-bottom: 1rem;">
+           <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+              ${['Aditya', 'Bhavya', 'Chirag', 'Diya', 'Eshan', 'Fatima'].map(name => `
+                <div style="border: 1px solid #e2e8f0; padding: 1rem; border-radius: 8px; flex: 1; min-width: 120px; text-align: center; cursor: pointer;" onclick="this.style.background = this.style.background === 'rgb(254, 226, 226)' ? 'white' : '#fee2e2'">
+                  <div style="font-weight: 600; margin-bottom: 0.5rem;">${name}</div>
+                  <div style="font-size: 0.8rem; color: #64748b;">Present</div>
+                </div>
+              `).join('')}
+           </div>
+           <button class="btn btn-primary" style="margin-top: 1.5rem;" onclick="saveAttendance(this)">Submit Attendance</button>
+        </div>
+       `;
+    }
+
+    // --- New Modules ---
+
+    function renderAdminFeesLayout() {
+      return `
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">Total Collection (Today)</span>
+            <span class="stat-value">₹45,200</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Pending Dues</span>
+            <span class="stat-value" style="color: var(--color-danger);">₹12.5L</span>
+          </div>
+          <div class="stat-card">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+             <div>
+                <span class="stat-label">Action</span>
+                <div style="margin-top: 0.5rem;"><button class="btn btn-primary"><i data-feather="plus-circle" style="width: 16px; margin-right: 6px;"></i> Collect Fee</button></div>
+             </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 2rem;">
+          <h3>Recent Transactions</h3>
+          <input type="text" placeholder="Search transactions..." class="input-field" style="width: 250px; margin: 0;" 
+            oninput="handleSearch(this.value)" value="${currentSearchQuery}" id="fees-search-input">
+        </div>
+
+        <div id="fees-table-container"></div>
+      `;
+    }
+
+    function renderFeesTable() {
+      const container = document.getElementById('fees-table-container');
+      if (!container) return;
+
+      // Ensure input value is in sync (optional safety)
+      const searchInput = document.getElementById('fees-search-input');
+      if (searchInput && searchInput.value !== currentSearchQuery) {
+        searchInput.value = currentSearchQuery;
+      }
+
+      const filtered = APP_STATE.transactions.filter(t =>
+        t.student.toLowerCase().includes(currentSearchQuery) ||
+        t.id.toLowerCase().includes(currentSearchQuery)
+      );
+
+      container.innerHTML = `
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">Receipt ID</th>
+              <th style="padding: 1rem;">Student Name</th>
+              <th style="padding: 1rem;">Class</th>
+              <th style="padding: 1rem;">Amount</th>
+              <th style="padding: 1rem;">Date</th>
+              <th style="padding: 1rem;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map(item => `
+            <tr style="border-bottom: 1px solid #f1f5f9;">
+              <td style="padding: 15px 10px; font-weight: 500;">${item.id}</td>
+              <td style="padding: 15px 10px;">${item.student}</td>
+              <td style="padding: 15px 10px;">${item.class}</td>
+              <td style="padding: 15px 10px;">${item.amount}</td>
+              <td style="padding: 15px 10px;">${item.date}</td>
+              <td style="padding: 15px 10px;"><span style="background: ${item.status === 'Paid' ? '#dcfce7' : '#fee2e2'}; color: ${item.status === 'Paid' ? '#166534' : '#991b1b'}; padding: 4px 8px; border-radius: 4px; font-size: 0.8rem;">${item.status}</span></td>
+            </tr>
+          `).join('')}
+          ${filtered.length === 0 ? '<tr><td colspan="6" style="padding: 2rem; text-align: center; color: var(--color-text-muted);">No matching records.</td></tr>' : ''}
+        </tbody>
+      </table>
+    </div>
+  `;
+      feather.replace();
+    }
+
+    function renderAdminAttendanceModule() {
+      return `
+        <div style="background: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: var(--shadow-sm);">
+           <div style="display: flex; gap: 1rem; align-items: flex-end;">
+             <div style="flex: 1;">
+               <label class="input-label">Select Class</label>
+               <select class="input-field"><option>Class 10 - A</option><option>Class 10 - B</option></select>
+             </div>
+             <div style="flex: 1;">
+               <label class="input-label">Date</label>
+               <input type="date" class="input-field" value="2025-12-15">
+             </div>
+             <button class="btn btn-primary" style="height: 46px;">Fetch Data</button>
+           </div>
+        </div>
+
+        <h3>Attendance Overview: Class 10 - A</h3>
+        <div class="stats-grid" style="margin-top: 1rem;">
+           <div class="stat-card" style="padding: 1rem;">
+              <span class="stat-label">Total Present</span>
+              <span class="stat-value" style="color: #166534;">38</span>
+           </div>
+           <div class="stat-card" style="padding: 1rem;">
+              <span class="stat-label">Absent</span>
+              <span class="stat-value" style="color: var(--color-danger);">2</span>
+           </div>
+           <div class="stat-card" style="padding: 1rem;">
+              <span class="stat-label">On Leave</span>
+              <span class="stat-value" style="color: #eab308;">0</span>
+           </div>
+        </div>
+        
+        <div style="margin-top: 1.5rem; background: white; padding: 1.5rem; border-radius: 12px;">
+           <p style="margin-bottom: 1rem; color: var(--color-text-muted);">Quick Mark (Default: All Present)</p>
+           <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1rem;">
+              ${['Aarav', 'Aditi', 'Bhavya', 'Chirag', 'Dev', 'Eshan', 'Fatima', 'Gauri', 'Hari', 'Ishaan'].map((name, i) => `
+                 <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.75rem; border: 1px solid #e2e8f0; border-radius: 8px;">
+                    <span style="font-weight: 500;">${name}</span>
+                    <input type="checkbox" checked style="accent-color: var(--color-primary); width: 18px; height: 18px;">
+                 </div>
+              `).join('')}
+           </div>
+           <div style="margin-top: 1.5rem; text-align: right;">
+              <button class="btn btn-primary">Save Attendance</button>
+           </div>
+        </div>
+      `;
+    }
+
+    function renderAdminCommunicateModule() {
+      return `
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+           <h3>Notice Board</h3>
+           <button class="btn btn-primary"><i data-feather="plus" style="margin-right: 6px;"></i> Create Notice</button>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 1rem;">
+           <div style="background: white; padding: 1.5rem; border-radius: 12px; border-left: 4px solid var(--color-primary); box-shadow: var(--shadow-sm);">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                 <h4 style="margin: 0;">Winter Vacation Announcement</h4>
+                 <span style="font-size: 0.8rem; color: var(--color-text-muted);">Dec 14, 2025</span>
+              </div>
+              <p style="color: var(--color-text-muted); font-size: 0.95rem;">
+                 Dear Parents/Students, the school will remain closed for winter vacation from 25th Dec to 5th Jan. Classes will resume on 6th Jan.
+              </p>
+              <div style="margin-top: 1rem; display: flex; gap: 0.5rem;">
+                 <span style="background: #f1f5f9; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; color: var(--color-text-muted);">Audience: ALL</span>
+              </div>
+           </div>
+
+           <div style="background: white; padding: 1.5rem; border-radius: 12px; border-left: 4px solid var(--color-accent); box-shadow: var(--shadow-sm);">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                 <h4 style="margin: 0;">Upcoming Parent-Teacher Meeting</h4>
+                 <span style="font-size: 0.8rem; color: var(--color-text-muted);">Dec 10, 2025</span>
+              </div>
+              <p style="color: var(--color-text-muted); font-size: 0.95rem;">
+                 The monthly PTM for Class 10 & 12 will be held on Saturday, 20th Dec from 9 AM to 12 PM.
+              </p>
+               <div style="margin-top: 1rem; display: flex; gap: 0.5rem;">
+                 <span style="background: #f1f5f9; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; color: var(--color-text-muted);">Audience: Parents, Class 10, Class 12</span>
+              </div>
+           </div>
+        </div>
+      `;
+    }
+
+    function renderAdminExaminationsModule() {
+      return `
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+          <h3>Examination Schedule</h3>
+          <button class="btn btn-primary"><i data-feather="calendar" style="margin-right: 6px;"></i> Schedule Exam</button>
+        </div>
+
+        <div style="background: white; border-radius: 12px; padding: 1rem; margin-bottom: 1.5rem; box-shadow: var(--shadow-sm);">
+           <div style="display: flex; gap: 1rem;">
+             <select class="input-field" style="max-width: 200px;"><option>Term 1 Finals</option><option>Unit Test 2</option></select>
+             <select class="input-field" style="max-width: 200px;"><option>Class 10</option><option>Class 12</option></select>
+             <button class="btn" style="border: 1px solid #e2e8f0;">Filter</button>
+           </div>
+        </div>
+
+        <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+          <table style="width: 100%; text-align: left; border-collapse: collapse;">
+            <thead style="background: #f8fafc; color: var(--color-text-muted);">
+              <tr>
+                <th style="padding: 1rem;">Subject</th>
+                <th style="padding: 1rem;">Date</th>
+                <th style="padding: 1rem;">Time</th>
+                <th style="padding: 1rem;">Room</th>
+                <th style="padding: 1rem;">Invigilator</th>
+                <th style="padding: 1rem;">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding: 1rem; font-weight: 500;">Mathematics</td>
+                <td style="padding: 1rem;">Jan 10, 2026</td>
+                <td style="padding: 1rem;">09:00 AM - 12:00 PM</td>
+                <td style="padding: 1rem;">Hall A</td>
+                <td style="padding: 1rem;">Mr. Gupta</td>
+                <td style="padding: 1rem;"><span style="background: #fef3c7; color: #b45309; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem;">Scheduled</span></td>
+              </tr>
+              <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding: 1rem; font-weight: 500;">Physics</td>
+                <td style="padding: 1rem;">Jan 12, 2026</td>
+                <td style="padding: 1rem;">09:00 AM - 12:00 PM</td>
+                <td style="padding: 1rem;">Hall B</td>
+                <td style="padding: 1rem;">Mrs. Sharma</td>
+                <td style="padding: 1rem;"><span style="background: #fef3c7; color: #b45309; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem;">Scheduled</span></td>
+              </tr>
+              <tr style="border-bottom: 1px solid #f1f5f9;">
+                <td style="padding: 1rem; font-weight: 500;">Chemistry</td>
+                <td style="padding: 1rem;">Jan 14, 2026</td>
+                <td style="padding: 1rem;">09:00 AM - 12:00 PM</td>
+                <td style="padding: 1rem;">Lab 1</td>
+                <td style="padding: 1rem;">Dr. Ali</td>
+                <td style="padding: 1rem;"><span style="background: #fef3c7; color: #b45309; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem;">Scheduled</span></td>
+              </tr>
+              <tr>
+                <td style="padding: 1rem; font-weight: 500;">English</td>
+                <td style="padding: 1rem;">Jan 16, 2026</td>
+                <td style="padding: 1rem;">09:00 AM - 12:00 PM</td>
+                <td style="padding: 1rem;">Hall A</td>
+                <td style="padding: 1rem;">Ms. Rose</td>
+                <td style="padding: 1rem;"><span style="background: #e0f2fe; color: #0284c7; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem;">Draft</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderAdminUsersModule() {
+      return `
+        <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
+           <button id="tab-students" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchUserTab('students')">${t('Students')}</button>
+           <button id="tab-staff" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchUserTab('staff')">${t('Teachers')}</button>
+           <div style="margin-left: auto;">
+             <button class="btn btn-primary" id="btn-create-user" onclick="handleCreateUserClick()"><i data-feather="plus"></i> Create New</button>
+           </div>
+        </div>
+
+        <div style="background: white; padding: 1rem; border-radius: 12px; margin-bottom: 1rem; display: flex; gap: 1rem;">
+           <input type="text" placeholder="Search by name or ID..." class="input-field" style="max-width: 300px;" 
+            oninput="handleSearch(this.value)" value="${currentSearchQuery}">
+           <select class="input-field" style="width: auto;">
+             <option>All ${t('Classes')}</option>
+           </select>
+        </div>
+
+        <div id="users-table-container" style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+               <!-- Table Injected Here -->
+        </div>
+      `;
+    }
+
+    function handleCreateUserClick() {
+      const activeTab = document.getElementById('tab-students').classList.contains('btn-primary') ? 'students' : 'staff';
+      openCrudModal(activeTab);
+    }
+
+    function switchUserTab(tab) {
+      const btnStudents = document.getElementById('tab-students');
+      const btnStaff = document.getElementById('tab-staff');
+      const container = document.getElementById('users-table-container');
+
+      if (tab === 'students') {
+        btnStudents.className = 'btn btn-primary';
+        btnStaff.className = 'btn';
+        btnStaff.style.background = 'white';
+
+        const filteredData = APP_STATE.students.filter(item =>
+          item.name.toLowerCase().includes(currentSearchQuery) ||
+          item.id.toLowerCase().includes(currentSearchQuery) ||
+          item.class.toLowerCase().includes(currentSearchQuery)
+        );
+
+        container.innerHTML = `
+          <table style="width: 100%; text-align: left; border-collapse: collapse;">
+            <thead style="background: #f8fafc; color: var(--color-text-muted);">
+              <tr>
+                <th style="padding: 1rem;">ID</th>
+                <th style="padding: 1rem;">${t('Student')} Name</th>
+                <th style="padding: 1rem;">${t('Class')}</th>
+                <th style="padding: 1rem;">Parent info</th>
+                <th style="padding: 1rem;">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredData.map(item => generateRow('students', item, ['id', 'name', 'class', 'parent'])).join('')}
+              ${filteredData.length === 0 ? '<tr><td colspan="5" style="padding: 2rem; text-align: center; color: var(--color-text-muted);">No records found.</td></tr>' : ''}
+            </tbody>
+          </table>
+        `;
+
+      } else {
+        btnStaff.className = 'btn btn-primary';
+        btnStudents.className = 'btn';
+        btnStudents.style.background = 'white';
+
+        const filteredData = APP_STATE.staff.filter(item =>
+          item.name.toLowerCase().includes(currentSearchQuery) ||
+          item.id.toLowerCase().includes(currentSearchQuery) ||
+          item.subject.toLowerCase().includes(currentSearchQuery)
+        );
+
+        container.innerHTML = `
+          <table style="width: 100%; text-align: left; border-collapse: collapse;">
+            <thead style="background: #f8fafc; color: var(--color-text-muted);">
+              <tr>
+                <th style="padding: 1rem;">ID</th>
+                <th style="padding: 1rem;">${t('Teacher')} Name</th>
+                <th style="padding: 1rem;">Subject</th>
+                <th style="padding: 1rem;">Contact</th>
+                <th style="padding: 1rem;">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filteredData.map(item => generateRow('staff', item, ['id', 'name', 'subject', 'contact'])).join('')}
+              ${filteredData.length === 0 ? '<tr><td colspan="5" style="padding: 2rem; text-align: center; color: var(--color-text-muted);">No records found.</td></tr>' : ''}
+            </tbody>
+          </table>
+        `;
+      }
+
+      feather.replace();
+    }
+
+    function generateRow(module, item, keys) {
+      return `
+      <tr style="border-bottom: 1px solid #f1f5f9;">
+        ${keys.map((key, i) => `
+            <td style="padding: 1rem; ${i === 0 ? 'font-weight: 500;' : ''}">${item[key]}</td>
+          `).join('')}
+    <td style="padding: 1rem;">
+      <div style="display: flex; gap: 0.5rem;">
+        <button class="btn" style="padding: 4px 8px; font-size: 0.75rem; background: #e0f2fe; color: #0284c7;" onclick="openCrudModal('${module}', '${item.id}')"><i data-feather="edit-2" style="width: 14px;"></i></button>
+        <button class="btn btn-danger" style="padding: 4px 8px; font-size: 0.75rem;" onclick="deleteItem('${module}', '${item.id}')"><i data-feather="trash" style="width: 14px;"></i></button>
+      </div>
+    </td>
+        </tr>
+      `;
+    }
+
+
+
+    function renderAdminFrontOfficeModule() {
+      return `
+        <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
+           <button id="tab-visitors" class="btn btn-primary" onclick="switchFrontOfficeTab('visitors')">Visitor Book</button>
+           <button id="tab-enquiries" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchFrontOfficeTab('enquiries')">Admission Enquiries</button>
+           <button id="tab-calls" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchFrontOfficeTab('calls')">Phone Call Log</button>
+        </div>
+
+        <div id="front-office-container">
+          <!-- Visitor Content (Default) -->
+          ${renderVisitorContent()}
+        </div>
+      `;
+    }
+
+
+    function switchFrontOfficeTab(tab) {
+      const btnVisitors = document.getElementById('tab-visitors');
+      const btnEnquiries = document.getElementById('tab-enquiries');
+      const btnCalls = document.getElementById('tab-calls');
+      const container = document.getElementById('front-office-container');
+
+      // Reset styles
+      [btnVisitors, btnEnquiries, btnCalls].forEach(btn => {
+        btn.className = 'btn';
+        btn.style.background = 'white';
+      });
+
+      if (tab === 'visitors') {
+        btnVisitors.className = 'btn btn-primary';
+        container.innerHTML = renderVisitorLayout();
+        renderVisitorTable();
+      } else if (tab === 'enquiries') {
+        btnEnquiries.className = 'btn btn-primary';
+        container.innerHTML = renderEnquiriesLayout();
+        renderEnquiriesTable();
+      } else if (tab === 'calls') {
+        btnCalls.className = 'btn btn-primary';
+        container.innerHTML = renderCallsContent();
+      }
+      feather.replace();
+    }
+
+    // --- Split Layouts for Font Office ---
+
+    function renderVisitorLayout() {
+      return `
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <div style="display: flex; gap: 1rem;">
+              <h3 style="margin: 0;">Visitor Log</h3>
+              <input type="text" placeholder="Search visitors..." class="input-field" style="width: 200px; margin: 0;" 
+                oninput="handleSearch(this.value)" value="${currentSearchQuery}">
+            </div>
+            <button class="btn btn-primary" onclick="openCrudModal('visitors')"><i data-feather="user-plus" style="margin-right: 6px;"></i> Create Visitor</button>
+         </div>
+         <div id="visitors-table-container"></div>
+      `;
+    }
+
+    function renderVisitorTable() {
+      const container = document.getElementById('visitors-table-container');
+      if (!container) return;
+
+      const filtered = APP_STATE.visitors.filter(v =>
+        v.name.toLowerCase().includes(currentSearchQuery) ||
+        v.purpose.toLowerCase().includes(currentSearchQuery)
+      );
+
+      container.innerHTML = `
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">ID</th>
+              <th style="padding: 1rem;">Visitor Name</th>
+              <th style="padding: 1rem;">Purpose</th>
+              <th style="padding: 1rem;">Meeting With</th>
+              <th style="padding: 1rem;">In Time</th>
+              <th style="padding: 1rem;">Status</th>
+              <th style="padding: 1rem;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map(item => generateRow('visitors', item, ['id', 'name', 'purpose', 'meeting', 'in', 'status'])).join('')}
+            ${filtered.length === 0 ? '<tr><td colspan="7" style="padding: 2rem; text-align: center; color: var(--color-text-muted);">No records found.</td></tr>' : ''}
+          </tbody>
+        </table>
+      </div>
+       `;
+      feather.replace();
+    }
+
+    function renderEnquiriesLayout() {
+      return `
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <div style="display: flex; gap: 1rem;">
+              <h3 style="margin: 0;">Admission Enquiries</h3>
+              <input type="text" placeholder="Search enquiries..." class="input-field" style="width: 200px; margin: 0;" 
+                oninput="handleSearch(this.value)" value="${currentSearchQuery}">
+            </div>
+            <button class="btn btn-primary" onclick="openCrudModal('enquiries')"><i data-feather="plus" style="margin-right: 6px;"></i> Create Enquiry</button>
+         </div>
+         <div id="enquiries-table-container"></div>
+      `;
+    }
+
+    function renderEnquiriesTable() {
+      const container = document.getElementById('enquiries-table-container');
+      if (!container) return;
+
+      const filtered = APP_STATE.enquiries.filter(e =>
+        e.parent.toLowerCase().includes(currentSearchQuery) ||
+        e.child.toLowerCase().includes(currentSearchQuery)
+      );
+
+      container.innerHTML = `
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">ID</th>
+              <th style="padding: 1rem;">Parent Name</th>
+              <th style="padding: 1rem;">Child Name</th>
+              <th style="padding: 1rem;">${t('Class')}</th>
+              <th style="padding: 1rem;">Mobile</th>
+              <th style="padding: 1rem;">Status</th>
+              <th style="padding: 1rem;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map(item => generateRow('enquiries', item, ['id', 'parent', 'child', 'class', 'mobile', 'status'])).join('')}
+          </tbody>
+        </table>
+      </div>
+      `;
+      feather.replace();
+    }
+
+
+
+    function renderCallsContent() {
+      return `
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+             <div style="display: flex; gap: 1rem;">
+              <h3 style="margin: 0;">Phone Log</h3>
+              <input type="text" placeholder="Search logs..." class="input-field" style="width: 200px; margin: 0;" 
+                 oninput="handleSearch(this.value)" value="${currentSearchQuery}">
+            </div>
+            <button class="btn btn-primary" onclick="openCrudModal('calls')"><i data-feather="phone-call" style="margin-right: 6px;"></i> Log Call</button>
+         </div>
+
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">ID</th>
+              <th style="padding: 1rem;">Caller Name</th>
+              <th style="padding: 1rem;">Type</th>
+              <th style="padding: 1rem;">Time</th>
+              <th style="padding: 1rem;">Purpose</th>
+              <th style="padding: 1rem;">Action Status</th>
+              <th style="padding: 1rem;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${APP_STATE.calls.filter(c => c.name.toLowerCase().includes(currentSearchQuery)).map(item => generateRow('calls', item, ['id', 'name', 'type', 'time', 'purpose', 'action'])).join('')}
+            ${APP_STATE.calls.length === 0 ? '<tr><td colspan="7" style="padding: 2rem; text-align: center; color: var(--color-text-muted);">No logs found.</td></tr>' : ''}
+          </tbody>
+        </table>
+      </div>
+    `;
+    }
+
+    // --- New: Academics Module ---
+    function renderAdminAcademicsModule() {
+      return `
+        <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
+           <button id="tab-timetable" class="btn btn-primary" onclick="switchAcademicsTab('timetable')">Class Timetable</button>
+           <button id="tab-classes" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchAcademicsTab('classes')">Classes & Sections</button>
+           <button id="tab-subjects" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchAcademicsTab('subjects')">Subjects</button>
+         </div>
+
+
+      <div id="academics-container">
+        ${renderTimetableContent()}
+      </div>
+    `;
+    }
+
+    function switchAcademicsTab(tab) {
+      const btnTimetable = document.getElementById('tab-timetable');
+      const btnClasses = document.getElementById('tab-classes');
+      const btnSubjects = document.getElementById('tab-subjects');
+      const container = document.getElementById('academics-container');
+
+      [btnTimetable, btnClasses, btnSubjects].forEach(btn => {
+        btn.className = 'btn';
+        btn.style.background = 'white';
+      });
+
+      if (tab === 'timetable') {
+        btnTimetable.className = 'btn btn-primary';
+        container.innerHTML = renderTimetableContent();
+      } else if (tab === 'classes') {
+        btnClasses.className = 'btn btn-primary';
+        container.innerHTML = renderClassesContent();
+      } else if (tab === 'subjects') {
+        btnSubjects.className = 'btn btn-primary';
+        container.innerHTML = renderSubjectsContent();
+      }
+      feather.replace();
+    }
+
+    function renderTimetableContent() {
+      return `
+            <div style="background: white; padding: 1rem; border-radius: 12px; margin-bottom: 1rem; box-shadow: var(--shadow-sm); display: flex; gap: 1rem; align-items: center;">
+                <label style="font-weight: 500;">Select Class:</label>
+                <select class="input-field" style="width: auto; margin-bottom: 0;">
+                    <option>Class 10 - A</option>
+                    <option>Class 9 - B</option>
+                    <option>Class 8 - A</option>
+                </select>
+                <button class="btn btn-primary">View Schedule</button>
+            </div>
+
+            <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+
+        <table style="width: 100%; border-collapse: collapse; text-align: center;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem; text-align: left;">Day</th>
+              <th style="padding: 1rem;">1st Period<br><span style="font-size: 0.8rem; font-weight: 400;">09:00 - 09:45</span></th>
+              <th style="padding: 1rem;">2nd Period<br><span style="font-size: 0.8rem; font-weight: 400;">09:45 - 10:30</span></th>
+              <th style="padding: 1rem;">3rd Period<br><span style="font-size: 0.8rem; font-weight: 400;">10:30 - 11:15</span></th>
+              <th style="padding: 1rem;">Break<br><span style="font-size: 0.8rem; font-weight: 400;">11:15 - 11:45</span></th>
+              <th style="padding: 1rem;">4th Period<br><span style="font-size: 0.8rem; font-weight: 400;">11:45 - 12:30</span></th>
+              <th style="padding: 1rem;">5th Period<br><span style="font-size: 0.8rem; font-weight: 400;">12:30 - 01:15</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].map(day => `
+                            <tr style="border-bottom: 1px solid #f1f5f9;">
+                                <td style="padding: 1rem; font-weight: 600; text-align: left;">${day}</td>
+                                <td style="padding: 1rem;">
+                                    <div style="font-weight: 500;">Mathematics</div>
+                                    <div style="font-size: 0.8rem; color: var(--color-text-muted);">Mrs. Verma</div>
+                                </td>
+                                <td style="padding: 1rem;">
+                                    <div style="font-weight: 500;">English</div>
+                                    <div style="font-size: 0.8rem; color: var(--color-text-muted);">Mr. Robert</div>
+                                </td>
+                                <td style="padding: 1rem;">
+                                    <div style="font-weight: 500;">Science</div>
+                                    <div style="font-size: 0.8rem; color: var(--color-text-muted);">Ms. Priya</div>
+                                </td>
+                                <td style="padding: 1rem; background: #fef2f2; color: #991b1b; font-weight: 500;">Lunch</td>
+                                <td style="padding: 1rem;">
+                                    <div style="font-weight: 500;">History</div>
+                                    <div style="font-size: 0.8rem; color: var(--color-text-muted);">Mr. Das</div>
+                                </td>
+                                <td style="padding: 1rem;">
+                                    <div style="font-weight: 500;">Geography</div>
+                                    <div style="font-size: 0.8rem; color: var(--color-text-muted);">Mrs. Khan</div>
+                                </td>
+                            </tr>
+                        `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+    }
+
+    function renderClassesContent() {
+      return `
+             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <h3>Class List</h3>
+                <button class="btn btn-primary" onclick="openCrudModal('classes')"><i data-feather="plus" style="margin-right: 6px;"></i> Create Class</button>
+             </div>
+
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">ID</th>
+              <th style="padding: 1rem;">Class</th>
+              <th style="padding: 1rem;">Sections</th>
+              <th style="padding: 1rem;">Class Teacher(s)</th>
+              <th style="padding: 1rem;">Students</th>
+              <th style="padding: 1rem;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${APP_STATE.classes.map(item => generateRow('classes', item, ['id', 'cls', 'sections', 'teachers', 'count'])).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+    }
+
+
+    function renderSubjectsContent() {
+      return `
+             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <h3>Subject List</h3>
+                <button class="btn btn-primary" onclick="openCrudModal('subjects')"><i data-feather="plus" style="margin-right: 6px;"></i> Create Subject</button>
+             </div>
+
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">ID</th>
+              <th style="padding: 1rem;">Subject Name</th>
+              <th style="padding: 1rem;">Subject Code</th>
+              <th style="padding: 1rem;">Type</th>
+              <th style="padding: 1rem;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${APP_STATE.subjects.map(item => generateRow('subjects', item, ['id', 'name', 'code', 'type'])).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+    }
+
+
+    // --- New: Library Module ---
+    function renderAdminLibraryModule() {
+      return `
+        <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
+           <button id="tab-books" class="btn btn-primary" onclick="switchLibraryTab('books')">Book List</button>
+           <button id="tab-issue" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchLibraryTab('issue')">Issue/Return</button>
+           <button id="tab-members" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchLibraryTab('members')">Members</button>
+        </div>
+
+
+      <div id="library-container">
+        ${renderBooksContent()}
+      </div>
+    `;
+    }
+
+    function switchLibraryTab(tab) {
+      const btnBooks = document.getElementById('tab-books');
+      const btnIssue = document.getElementById('tab-issue');
+      const btnMembers = document.getElementById('tab-members');
+      const container = document.getElementById('library-container');
+
+      [btnBooks, btnIssue, btnMembers].forEach(btn => {
+        btn.className = 'btn';
+        btn.style.background = 'white';
+      });
+
+      if (tab === 'books') {
+        btnBooks.className = 'btn btn-primary';
+        container.innerHTML = renderBooksLayout();
+        renderBooksTable();
+      } else if (tab === 'issue') {
+        btnIssue.className = 'btn btn-primary';
+        container.innerHTML = renderIssueReturnContent();
+      } else if (tab === 'members') {
+        btnMembers.className = 'btn btn-primary';
+        container.innerHTML = renderLibraryMembersContent();
+      }
+      feather.replace();
+    }
+
+    function renderBooksLayout() {
+      return `
+             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <div style="display: flex; gap: 1rem;">
+                    <input type="text" placeholder="Search Title, Author, ISBN..." class="input-field" style="width: 250px;" 
+                      oninput="handleSearch(this.value)" value="${currentSearchQuery}">
+                </div>
+                <button class="btn btn-primary" onclick="openCrudModal('books')"><i data-feather="plus-circle" style="margin-right: 6px;"></i> Create Book</button>
+             </div>
+             <div id="books-table-container"></div>
+      `;
+    }
+
+    function renderBooksTable() {
+      const container = document.getElementById('books-table-container');
+      if (!container) return;
+
+      const filtered = APP_STATE.books.filter(b =>
+        b.title.toLowerCase().includes(currentSearchQuery) ||
+        b.author.toLowerCase().includes(currentSearchQuery) ||
+        b.isbn.toLowerCase().includes(currentSearchQuery)
+      );
+
+      container.innerHTML = `
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">ID</th>
+              <th style="padding: 1rem;">Book Title</th>
+              <th style="padding: 1rem;">Author</th>
+              <th style="padding: 1rem;">ISBN</th>
+              <th style="padding: 1rem;">Status</th>
+              <th style="padding: 1rem;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map(item => generateRow('books', item, ['id', 'title', 'author', 'isbn', 'status'])).join('')}
+            ${filtered.length === 0 ? '<tr><td colspan="6" style="padding: 2rem; text-align: center; color: var(--color-text-muted);">No records found.</td></tr>' : ''}
+          </tbody>
+        </table>
+      </div>
+      `;
+      feather.replace();
+    }
+
+
+    function renderIssueReturnContent() {
+      return `
+            <div style="background: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: var(--shadow-sm);">
+                <div style="display: flex; gap: 1rem; align-items: flex-end;">
+                  <div style="flex: 1;">
+                    <label class="input-label">Student/Staff ID</label>
+                    <input type="text" class="input-field" placeholder="Enter Member ID">
+                  </div>
+                  <div style="flex: 1;">
+                    <label class="input-label">Book No / ISBN</label>
+                    <input type="text" class="input-field" placeholder="Enter Book No">
+                  </div>
+                  <button class="btn btn-primary" style="height: 46px;">Issue Book</button>
+                  <button class="btn" style="height: 46px; background: #e0f2fe; color: #0284c7;">Return Book</button>
+                </div>
+            </div>
+
+
+             <h3>Currently Issued Books</h3>
+             <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm); margin-top: 1rem;">
+                <table style="width: 100%; text-align: left; border-collapse: collapse;">
+                    <thead style="background: #f8fafc; color: var(--color-text-muted);">
+                        <tr>
+                            <th style="padding: 1rem;">Book Title</th>
+                            <th style="padding: 1rem;">Book No</th>
+                            <th style="padding: 1rem;">Member Name</th>
+                            <th style="padding: 1rem;">Issue Date</th>
+                            <th style="padding: 1rem;">Due Date</th>
+                            <th style="padding: 1rem;">Status</th>
+                            <th style="padding: 1rem;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${[
+          { title: 'Physics Concepts Vol 1', no: 'BK2020', name: 'Rahul Kumar (10-A)', issue: 'Dec 10, 2025', due: 'Dec 17, 2025', status: 'Overdue' },
+          { title: 'World History', no: 'BK4012', name: 'Mrs. Verma (Teacher)', issue: 'Dec 14, 2025', due: 'Dec 28, 2025', status: 'Active' },
+          { title: 'The Great Gatsby', no: 'BK1001', name: 'Sneha Gupta (10-A)', issue: 'Dec 15, 2025', due: 'Dec 22, 2025', status: 'Active' },
+        ].map(item => `
+                            <tr style="border-bottom: 1px solid #f1f5f9;">
+                                <td style="padding: 1rem; font-weight: 500;">${item.title}</td>
+                                <td style="padding: 1rem;">${item.no}</td>
+                                <td style="padding: 1rem;">${item.name}</td>
+                                <td style="padding: 1rem;">${item.issue}</td>
+                                <td style="padding: 1rem;">${item.due}</td>
+                                <td style="padding: 1rem;"><span style="background: ${item.status === 'Overdue' ? '#fee2e2' : '#dcfce7'}; color: ${item.status === 'Overdue' ? '#991b1b' : '#166534'}; padding: 4px 8px; border-radius: 4px; font-size: 0.75rem;">${item.status}</span></td>
+                                <td style="padding: 1rem;">
+                                    <button class="btn" style="padding: 4px 8px; font-size: 0.75rem;"><i data-feather="corner-down-left"></i> Return</button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+             </div>
+    `;
+    }
+
+    function renderLibraryMembersContent() {
+      return `
+             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <h3>Library Members</h3>
+                <div style="display: flex; gap: 1rem;">
+                    <button class="btn btn-primary" onclick="openCrudModal('staff')"><i data-feather="plus" style="margin-right: 6px;"></i> Create Member</button>
+                </div>
+             </div>
+
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">Member ID</th>
+              <th style="padding: 1rem;">Name</th>
+              <th style="padding: 1rem;">Type</th>
+              <th style="padding: 1rem;">Phone</th>
+              <th style="padding: 1rem;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${APP_STATE.staff.map(item => `
+                            <tr style="border-bottom: 1px solid #f1f5f9;">
+                                <td style="padding: 1rem; font-weight: 500;">${item.id}</td>
+                                <td style="padding: 1rem;">${item.name}</td>
+                                <td style="padding: 1rem;">Staff</td>
+                                <td style="padding: 1rem;">${item.contact}</td>
+                                <td style="padding: 1rem;">
+                                   <button class="btn btn-danger" style="padding: 4px 8px; font-size: 0.75rem;" onclick="deleteItem('staff', '${item.id}')"><i data-feather="trash"></i></button>
+                                </td>
+                            </tr>
+                        `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+    }
+
+
+    // --- New: Transport Module ---
+    function renderAdminTransportModule() {
+      return `
+        <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
+           <button id="tab-routes" class="btn btn-primary" onclick="switchTransportTab('routes')">Routes</button>
+           <button id="tab-vehicles" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchTransportTab('vehicles')">Vehicles</button>
+           <button id="tab-assign" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchTransportTab('assign')">Assignments</button>
+        </div>
+
+
+      <div id="transport-container">
+        ${renderRoutesContent()}
+      </div>
+    `;
+    }
+
+    function switchTransportTab(tab) {
+      const btnRoutes = document.getElementById('tab-routes');
+      const btnVehicles = document.getElementById('tab-vehicles');
+      const btnAssign = document.getElementById('tab-assign');
+      const container = document.getElementById('transport-container');
+
+      [btnRoutes, btnVehicles, btnAssign].forEach(btn => {
+        btn.className = 'btn';
+        btn.style.background = 'white';
+      });
+
+      if (tab === 'routes') {
+        btnRoutes.className = 'btn btn-primary';
+        container.innerHTML = renderRoutesLayout();
+        renderRoutesTable();
+      } else if (tab === 'vehicles') {
+        btnVehicles.className = 'btn btn-primary';
+        container.innerHTML = renderVehiclesLayout();
+        renderVehiclesTable();
+      } else if (tab === 'assign') {
+        btnAssign.className = 'btn btn-primary';
+        container.innerHTML = renderTransportAssignContent();
+      }
+      feather.replace();
+    }
+
+    function renderRoutesLayout() {
+      return `
+         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <div style="display: flex; gap: 1rem;">
+              <h3 style="margin: 0;">Route List</h3>
+              <input type="text" placeholder="Search routes..." class="input-field" style="width: 200px; margin: 0;" 
+                oninput="handleSearch(this.value)" value="${currentSearchQuery}">
+            </div>
+            <button class="btn btn-primary" onclick="openCrudModal('routes')"><i data-feather="plus" style="margin-right: 6px;"></i> Create Route</button>
+         </div>
+         <div id="routes-table-container"></div>
+      `;
+    }
+
+    function renderRoutesTable() {
+      const container = document.getElementById('routes-table-container');
+      if (!container) return;
+
+      const filtered = APP_STATE.routes.filter(r =>
+        (r.title || '').toLowerCase().includes(currentSearchQuery) ||
+        (r.fare || '').toLowerCase().includes(currentSearchQuery)
+      );
+
+      container.innerHTML = `
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">Route Title</th>
+              <th style="padding: 1rem;">Fare</th>
+              <th style="padding: 1rem;">Assigned Vehicle</th>
+              <th style="padding: 1rem;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map(item => generateRow('routes', item, ['title', 'fare', 'vehicle'])).join('')}
+            ${filtered.length === 0 ? '<tr><td colspan="4" style="padding: 2rem; text-align: center; color: var(--color-text-muted);">No routes found.</td></tr>' : ''}
+          </tbody>
+        </table>
+      </div>
+      `;
+      feather.replace();
+    }
+
+    function renderVehiclesLayout() {
+      return `
+             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <div style="display: flex; gap: 1rem;">
+                  <h3 style="margin: 0;">Vehicle List</h3>
+                  <input type="text" placeholder="Search vehicles..." class="input-field" style="width: 200px; margin: 0;" 
+                    oninput="handleSearch(this.value)" value="${currentSearchQuery}">
+                </div>
+                <button class="btn btn-primary" onclick="openCrudModal('vehicles')"><i data-feather="plus" style="margin-right: 6px;"></i> Create Vehicle</button>
+             </div>
+             <div id="vehicles-table-container"></div>
+      `;
+    }
+
+    function renderVehiclesTable() {
+      const container = document.getElementById('vehicles-table-container');
+      if (!container) return;
+
+      const filtered = APP_STATE.vehicles.filter(v =>
+        (v.vehicle_no || '').toLowerCase().includes(currentSearchQuery) ||
+        (v.model || '').toLowerCase().includes(currentSearchQuery) ||
+        (v.driver || '').toLowerCase().includes(currentSearchQuery)
+      );
+
+      container.innerHTML = `
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">Vehicle No</th>
+              <th style="padding: 1rem;">Model</th>
+              <th style="padding: 1rem;">Driver Name</th>
+              <th style="padding: 1rem;">Contact</th>
+              <th style="padding: 1rem;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map(item => generateRow('vehicles', item, ['vehicle_no', 'model', 'driver', 'contact'])).join('')}
+            ${filtered.length === 0 ? '<tr><td colspan="5" style="padding: 2rem; text-align: center; color: var(--color-text-muted);">No vehicles found.</td></tr>' : ''}
+          </tbody>
+        </table>
+      </div>
+       `;
+      feather.replace();
+    }
+
+
+    function renderTransportAssignContent() {
+      return `
+             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <h3>Student Transport Allocation</h3>
+                <div style="display: flex; gap: 1rem;">
+                    <select class="input-field" style="width: auto;">
+                        <option>Class 10</option>
+                        <option>Class 9</option>
+                    </select>
+                    <select class="input-field" style="width: auto;">
+                        <option>Section A</option>
+                        <option>Section B</option>
+                    </select>
+                     <button class="btn btn-primary">Filter</button>
+                </div>
+             </div>
+
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">Student Name</th>
+              <th style="padding: 1rem;">Class</th>
+              <th style="padding: 1rem;">Route</th>
+              <th style="padding: 1rem;">Stop Point</th>
+              <th style="padding: 1rem;">Fees</th>
+              <th style="padding: 1rem;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${[
+          { name: 'Rahul Kumar', cls: '10-A', route: 'Route 1', stop: 'City Mall', fee: '₹1500' },
+          { name: 'Sneha Gupta', cls: '10-A', route: 'Route 2', stop: 'Library Corner', fee: '₹1800' },
+          { name: 'Vikram Singh', cls: '10-A', route: 'Route 1', stop: 'Plaza', fee: '₹1500' },
+          { name: 'Aditya Raj', cls: '10-A', route: '-', stop: '-', fee: '-' },
+        ].map(item => `
+                            <tr style="border-bottom: 1px solid #f1f5f9;">
+                                <td style="padding: 1rem; font-weight: 500;">${item.name}</td>
+                                <td style="padding: 1rem;">${item.cls}</td>
+                                <td style="padding: 1rem;">${item.route}</td>
+                                <td style="padding: 1rem;">${item.stop}</td>
+                                <td style="padding: 1rem;">${item.fee}</td>
+                                <td style="padding: 1rem;">
+                                    ${item.route === '-' ? '<button class="btn btn-primary" style="padding: 4px 8px; font-size: 0.75rem;" onclick="alert(\'Assigned\')">Assign</button>' : '<button class="btn" style="padding: 4px 8px; font-size: 0.75rem;" onclick="alert(\'Edit Mode\')"><i data-feather="edit"></i></button>'}
+                                </td>
+                            </tr>
+                        `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+    }
+
+    // Profile Menu Logic
+    function toggleProfileMenu(e) {
+      e.stopPropagation();
+      const menu = document.getElementById('profileMenu');
+      menu.classList.toggle('active');
+    }
+
+    function showAbout(e) {
+      e.stopPropagation(); // Prevent closing immediately
+      alert("Zenith School Management System\nVersion: 1.0.0\n\n© 2025 Zenith Systems");
+      document.getElementById('profileMenu').classList.remove('active');
+    }
+
+    // Close menu when clicking outside
+    window.addEventListener('click', () => {
+      const menu = document.getElementById('profileMenu');
+      if (menu) menu.classList.remove('active');
+    });
+
+    // --- New: Teacher Modules ---
+    function renderTeacherAttendanceModule() {
+      const students = [
+        { id: '101', name: 'Aarav Sharma', roll: 1 },
+        { id: '102', name: 'Aditi Verma', roll: 2 },
+        { id: '103', name: 'Bhavya Patel', roll: 3 },
+        { id: '104', name: 'Chirag Gupta', roll: 4 },
+        { id: '105', name: 'Diya Singh', roll: 5 },
+        { id: '106', name: 'Eshan Kumar', roll: 6 },
+        { id: '107', name: 'Fatima Ali', roll: 7 },
+        { id: '108', name: 'Gauri Khan', roll: 8 },
+        { id: '109', name: 'Hari Das', roll: 9 },
+        { id: '110', name: 'Ishaan Malhotra', roll: 10 },
+        { id: '111', name: 'Jiya Roy', roll: 11 },
+        { id: '112', name: 'Kabir Bedi', roll: 12 }
+      ];
+
+      return `
+            <div style="background: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: var(--shadow-sm);">
+                <div style="display: flex; gap: 1rem; align-items: flex-end;">
+                  <div style="flex: 1;">
+                    <label class="input-label">Select Class</label>
+                    <select class="input-field">
+                      <option>Class 10 - A (Maths)</option>
+                      <option>Class 9 - B (Maths)</option>
+                    </select>
+                  </div>
+                  <div style="flex: 1;">
+                    <label class="input-label">Date</label>
+                    <input type="date" class="input-field" value="${new Date().toISOString().split('T')[0]}">
+                  </div>
+                  <button class="btn btn-primary" style="height: 46px;">Load Students</button>
+                </div>
+            </div>
+
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+           <h3>Student List (Class 10 - A)</h3>
+           <div style="font-weight: 500; color: var(--color-text-muted);">
+              Total: ${students.length} | Present: <span id="present-count">${students.length}</span>
+           </div>
+        </div>
+
+        <div style="background: white; border-radius: 12px; padding: 1.5rem; box-shadow: var(--shadow-sm);">
+           <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem;">
+              ${students.map(s => `
+                <div class="student-attendance-card" 
+                     id="card-${s.id}"
+                     onclick="toggleAttendance('${s.id}')"
+                     style="border: 1px solid #e2e8f0; padding: 1rem; border-radius: 8px; cursor: pointer; transition: all 0.2s; background: #fff;">
+                   <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                      <span style="font-weight: 600;">${s.name}</span>
+                      <span style="font-size: 0.8rem; color: var(--color-text-muted);">Roll: ${s.roll}</span>
+                   </div>
+                   <div class="status-badge" style="display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; background: #dcfce7; color: #166534; font-weight: 600;">
+                      Present
+                   </div>
+                </div>
+              `).join('')}
+           </div>
+
+           <div style="margin-top: 2rem; display: flex; justify-content: flex-end; gap: 1rem;">
+              <button class="btn" style="border: 1px solid #e2e8f0;">Cancel</button>
+              <button class="btn btn-primary" onclick="saveAttendance()">Save Attendance</button>
+           </div>
+        </div>
+
+    `;
+    }
+
+    // Helper functions for Teacher Attendance
+    function toggleAttendance(id) {
+      const card = document.getElementById('card-' + id);
+      const badge = card.querySelector('.status-badge');
+      const isPresent = badge.textContent.trim() === 'Present';
+
+      if (isPresent) {
+        badge.textContent = 'Absent';
+        badge.style.background = '#fee2e2';
+        badge.style.color = '#991b1b';
+        card.style.borderColor = '#991b1b';
+      } else {
+        badge.textContent = 'Present';
+        badge.style.background = '#dcfce7';
+        badge.style.color = '#166534';
+        card.style.borderColor = '#e2e8f0';
+      }
+      updateCount();
+    }
+
+    function updateCount() {
+      const cards = document.querySelectorAll('.student-attendance-card');
+      let present = 0;
+      cards.forEach(c => {
+        if (c.querySelector('.status-badge').textContent.trim() === 'Present') present++;
+      });
+      document.getElementById('present-count').textContent = present;
+    }
+
+    function saveAttendance(btnElement) {
+      const btn = btnElement || event.target;
+      const originalText = btn.innerHTML;
+      const originalBg = btn.style.background;
+
+      btn.innerHTML = 'Saving...';
+      btn.disabled = true;
+
+      setTimeout(() => {
+        btn.innerHTML = '<i data-feather="check"></i> Saved!';
+        btn.style.background = '#10b981'; // Green
+        feather.replace();
+
+        setTimeout(() => {
+          btn.innerHTML = originalText;
+          btn.style.background = originalBg;
+          btn.disabled = false;
+          feather.replace();
+        }, 2000);
+      }, 800);
+    }
+
+    function handleLoadStudents(btn) {
+      const originalText = btn.innerText;
+      btn.innerText = 'Loading...';
+      btn.disabled = true;
+
+      setTimeout(() => {
+        btn.innerText = 'Students Loaded';
+        btn.style.background = '#10b981';
+        setTimeout(() => {
+          btn.innerText = originalText;
+          btn.style.background = '';
+          btn.disabled = false;
+          // In a real app, this would fetch data and render the table below
+          // For now, we assume the table is already there or mock updated
+        }, 1500);
+      }, 800);
+    }
+
+    function handleAssignHomework(btn) {
+      const originalText = btn.innerText;
+      btn.innerText = 'Assigning...';
+      btn.disabled = true;
+
+      setTimeout(() => {
+        btn.innerHTML = '<i data-feather="check"></i> Assigned Successfully';
+        btn.style.background = '#10b981';
+        feather.replace();
+
+        setTimeout(() => {
+          btn.innerText = originalText;
+          btn.style.background = '';
+          btn.disabled = false;
+          // Switch back to list view to show "update"
+          switchTeacherHomeworkTab('list');
+        }, 1500);
+      }, 1000);
+    }
+
+    function handleDeleteContent(btn) {
+      if (confirm('Are you sure you want to delete this content?')) {
+        const row = btn.closest('tr');
+        row.style.opacity = '0.5';
+        btn.disabled = true;
+        // Simulate API call
+        setTimeout(() => {
+          row.remove();
+        }, 500);
+      }
+    }
+
+    function handleUploadContent(btn) {
+      const originalText = btn.innerText;
+      btn.innerText = 'Uploading...';
+      btn.disabled = true;
+
+      setTimeout(() => {
+        btn.innerHTML = '<i data-feather="check"></i> Uploaded Successfully';
+        btn.style.background = '#10b981';
+        feather.replace();
+
+        setTimeout(() => {
+          btn.innerText = originalText;
+          btn.style.background = '';
+          btn.disabled = false;
+          // Here we would refresh the list
+        }, 2000);
+      }, 1500);
+    }
+
+    function handleDownload(btn) {
+      // Visual feedback for download
+      const icon = btn.querySelector('i');
+      if (icon) {
+        icon.replaceWith(document.createTextNode('...'));
+      }
+      setTimeout(() => {
+        alert('Starting download...');
+        // Restore icon
+        btn.innerHTML = '<i data-feather="download"></i>';
+        feather.replace();
+      }, 500);
+    }
+
+    // Dynamic Payment Button Text
+    function updatePayBtn(amount) {
+      const btnText = document.getElementById('pay-btn-text');
+      if (btnText) {
+        btnText.textContent = 'Proceed to Pay ₹' + (amount || 0);
+      }
+    }
+
+    // --- Teacher Exams Module ---
+    function renderTeacherExamsModule() {
+      return `
+        <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
+           <button id="tab-schedule" class="btn btn-primary" onclick="switchTeacherExamTab('schedule')">Exam Schedule</button>
+           <button id="tab-marks" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchTeacherExamTab('marks')">Enter Marks</button>
+        </div>
+
+
+      <div id="teacher-exam-container">
+        ${renderTeacherExamSchedule()}
+      </div>
+    `;
+    }
+
+    function switchTeacherExamTab(tab) {
+      const btnSchedule = document.getElementById('tab-schedule');
+      const btnMarks = document.getElementById('tab-marks');
+      const container = document.getElementById('teacher-exam-container');
+
+      if (tab === 'schedule') {
+        btnSchedule.className = 'btn btn-primary';
+        btnMarks.className = 'btn';
+        btnMarks.style.background = 'white';
+        container.innerHTML = renderTeacherExamSchedule();
+      } else {
+        btnMarks.className = 'btn btn-primary';
+        btnSchedule.className = 'btn';
+        btnSchedule.style.background = 'white';
+        container.innerHTML = renderTeacherExamMarks();
+      }
+    }
+
+    function renderTeacherExamSchedule() {
+      return `
+        <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+          <table style="width: 100%; text-align: left; border-collapse: collapse;">
+            <thead style="background: #f8fafc; color: var(--color-text-muted);">
+              <tr>
+                <th style="padding: 1rem;">Exam Name</th>
+                <th style="padding: 1rem;">Subject</th>
+                <th style="padding: 1rem;">Class</th>
+                <th style="padding: 1rem;">Date</th>
+                <th style="padding: 1rem;">Time</th>
+                <th style="padding: 1rem;">Room</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${[
+          { name: 'Term 1 Finals', sub: 'Mathematics', cls: '10-A', date: 'Jan 10, 2026', time: '09:00 AM', room: 'Hall A' },
+          { name: 'Term 1 Finals', sub: 'Mathematics', cls: '9-B', date: 'Jan 11, 2026', time: '09:00 AM', room: 'Hall B' },
+          { name: 'Unit Test 2', sub: 'Mathematics', cls: '10-A', date: 'Feb 15, 2026', time: '10:00 AM', room: 'Class 10-A' },
+        ].map(item => `
+                              <tr style="border-bottom: 1px solid #f1f5f9;">
+                                  <td style="padding: 1rem; font-weight: 500;">${item.name}</td>
+                                  <td style="padding: 1rem;">${item.sub}</td>
+                                  <td style="padding: 1rem;">${item.cls}</td>
+                                  <td style="padding: 1rem;">${item.date}</td>
+                                  <td style="padding: 1rem;">${item.time}</td>
+                                  <td style="padding: 1rem;">${item.room}</td>
+                              </tr>
+                          `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+
+    function renderTeacherExamMarks() {
+      return `
+            <div style="background: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: var(--shadow-sm);">
+                <div style="display: flex; gap: 1rem; align-items: flex-end;">
+                  <div style="flex: 1;">
+                    <label class="input-label">Select Exam</label>
+                    <select class="input-field"><option>Term 1 Finals</option><option>Unit Test 2</option></select>
+                  </div>
+                  <div style="flex: 1;">
+                    <label class="input-label">Select Class</label>
+                    <select class="input-field"><option>Class 10 - A (Maths)</option><option>Class 9 - B (Maths)</option></select>
+                  </div>
+                  <button class="btn btn-primary" style="height: 46px;" onclick="handleLoadStudents(this)">Load Students</button>
+                </div>
+            </div>
+
+
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <div style="padding: 1rem; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center;">
+          <h3 style="margin: 0;">Enter Marks: Class 10 - A (Mathematics)</h3>
+          <span style="color: var(--color-text-muted); font-size: 0.9rem;">Max Marks: 100</span>
+        </div>
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">Roll No</th>
+              <th style="padding: 1rem;">Student Name</th>
+              <th style="padding: 1rem;">Marks Obtained</th>
+              <th style="padding: 1rem;">Grade</th>
+              <th style="padding: 1rem;">Remarks</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${[
+          { roll: 1, name: 'Aarav Sharma', marks: 85, grade: 'A' },
+          { roll: 2, name: 'Aditi Verma', marks: 92, grade: 'A+' },
+          { roll: 3, name: 'Bhavya Patel', marks: 78, grade: 'B+' },
+          { roll: 4, name: 'Chirag Gupta', marks: '', grade: '-' },
+          { roll: 5, name: 'Diya Singh', marks: '', grade: '-' },
+        ].map(item => `
+                            <tr style="border-bottom: 1px solid #f1f5f9;">
+                                <td style="padding: 1rem;">${item.roll}</td>
+                                <td style="padding: 1rem; font-weight: 500;">${item.name}</td>
+                                <td style="padding: 1rem;">
+                                    <input type="number" class="input-field" style="width: 80px; padding: 0.4rem;" value="${item.marks}" placeholder="0-100">
+                                </td>
+                                <td style="padding: 1rem;">${item.grade}</td>
+                                <td style="padding: 1rem;">
+                                    <input type="text" class="input-field" style="padding: 0.4rem;" placeholder="Excellent...">
+                                </td>
+                            </tr>
+                        `).join('')}
+          </tbody>
+        </table>
+        <div style="padding: 1.5rem; text-align: right; border-top: 1px solid #f1f5f9;">
+          <button class="btn btn-primary" onclick="saveAttendance()">Save Marks</button>
+        </div>
+      </div>
+    `;
+    }
+
+    // --- Teacher Homework Module ---
+    function renderTeacherHomeworkModule() {
+      return `
+        <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem;">
+           <button id="tab-hw-list" class="btn btn-primary" onclick="switchTeacherHomeworkTab('list')">Homework List</button>
+           <button id="tab-hw-create" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchTeacherHomeworkTab('create')">Create Assignment</button>
+           <button id="tab-hw-subs" class="btn" style="background: white; border: 1px solid #e2e8f0;" onclick="switchTeacherHomeworkTab('subs')">Submissions</button>
+        </div>
+
+
+      <div id="teacher-homework-container">
+        ${renderHomeworkList()}
+      </div>
+    `;
+    }
+
+    function switchTeacherHomeworkTab(tab) {
+      const btnList = document.getElementById('tab-hw-list');
+      const btnCreate = document.getElementById('tab-hw-create');
+      const btnSubs = document.getElementById('tab-hw-subs');
+      const container = document.getElementById('teacher-homework-container');
+
+      [btnList, btnCreate, btnSubs].forEach(btn => {
+        btn.className = 'btn';
+        btn.style.background = 'white';
+      });
+
+      if (tab === 'list') {
+        btnList.className = 'btn btn-primary';
+        container.innerHTML = renderHomeworkList();
+      } else if (tab === 'create') {
+        btnCreate.className = 'btn btn-primary';
+        container.innerHTML = renderCreateHomework();
+      } else if (tab === 'subs') {
+        btnSubs.className = 'btn btn-primary';
+        container.innerHTML = renderHomeworkSubmissions();
+      }
+    }
+
+    function renderHomeworkList() {
+      return `
+        <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+          <table style="width: 100%; text-align: left; border-collapse: collapse;">
+            <thead style="background: #f8fafc; color: var(--color-text-muted);">
+              <tr>
+                <th style="padding: 1rem;">Title</th>
+                <th style="padding: 1rem;">Class</th>
+                <th style="padding: 1rem;">Subject</th>
+                <th style="padding: 1rem;">Due Date</th>
+                <th style="padding: 1rem;">Status</th>
+                <th style="padding: 1rem;">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${[
+          { title: 'Algebra Worksheet 3', cls: '10-A', sub: 'Mathematics', due: 'Dec 25, 2025', status: 'Active' },
+          { title: 'Geometry Proofs', cls: '9-B', sub: 'Mathematics', due: 'Dec 28, 2025', status: 'Active' },
+          { title: 'Trigonometry Intro', cls: '10-A', sub: 'Mathematics', due: 'Dec 15, 2025', status: 'Closed' },
+        ].map(item => `
+                              <tr style="border-bottom: 1px solid #f1f5f9;">
+                                  <td style="padding: 1rem; font-weight: 500;">${item.title}</td>
+                                  <td style="padding: 1rem;">${item.cls}</td>
+                                  <td style="padding: 1rem;">${item.sub}</td>
+                                  <td style="padding: 1rem;">${item.due}</td>
+                                  <td style="padding: 1rem;"><span style="color: ${item.status === 'Active' ? '#166534' : '#991b1b'}; background: ${item.status === 'Active' ? '#dcfce7' : '#fee2e2'}; padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: 600;">${item.status}</span></td>
+                                  <td style="padding: 1rem;">
+                                      <button class="btn" style="padding: 4px 8px; font-size: 0.75rem;"><i data-feather="eye"></i></button>
+                                  </td>
+                              </tr>
+                          `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+
+    function renderCreateHomework() {
+      return `
+            <div style="background: white; border-radius: 12px; padding: 2rem; box-shadow: var(--shadow-sm); max-width: 800px;">
+                <h3 style="margin-bottom: 1.5rem;">Create New Assignment</h3>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
+                    <div>
+                        <label class="input-label">Title</label>
+                        <input type="text" class="input-field" placeholder="e.g. Algebra Chapter 5">
+                    </div>
+                    <div>
+                        <label class="input-label">Subject</label>
+                        <select class="input-field"><option>Mathematics</option><option>Science</option></select>
+                    </div>
+                     <div>
+                        <label class="input-label">Class</label>
+                         <select class="input-field"><option>Class 10-A</option><option>Class 9-B</option></select>
+                    </div>
+                    <div>
+                        <label class="input-label">Due Date</label>
+                        <input type="date" class="input-field">
+                    </div>
+                </div>
+                <div style="margin-bottom: 1.5rem;">
+                    <label class="input-label">Description / Instructions</label>
+                    <textarea class="input-field" rows="4" placeholder="Enter details..."></textarea>
+                </div>
+                <div style="margin-bottom: 2rem;">
+                     <label class="input-label">Attach File (Optional)</label>
+                     <input type="file" class="input-field" style="padding: 0.6rem;">
+                </div>
+                <div style="text-align: right;">
+                    <button class="btn btn-primary" onclick="handleAssignHomework(this)">Assign Homework</button>
+                </div>
+            </div>
+      `;
+    }
+
+
+    function renderHomeworkSubmissions() {
+      return `
+             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <h3>Submission Review</h3>
+                <select class="input-field" style="width: auto;"><option>Algebra Worksheet 3</option></select>
+             </div>
+
+      <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+        <table style="width: 100%; text-align: left; border-collapse: collapse;">
+          <thead style="background: #f8fafc; color: var(--color-text-muted);">
+            <tr>
+              <th style="padding: 1rem;">Student</th>
+              <th style="padding: 1rem;">Submitted On</th>
+              <th style="padding: 1rem;">Status</th>
+              <th style="padding: 1rem;">File</th>
+              <th style="padding: 1rem;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${[
+          { name: 'Aarav Sharma', date: 'Dec 20, 10:00 AM', status: 'Submitted', file: 'worksheet_aarav.pdf' },
+          { name: 'Aditi Verma', date: 'Dec 20, 11:30 AM', status: 'Submitted', file: 'maths_aditi.jpg' },
+          { name: 'Chirag Gupta', date: '-', status: 'Pending', file: '-' },
+        ].map(item => `
+                            <tr style="border-bottom: 1px solid #f1f5f9;">
+                                <td style="padding: 1rem; font-weight: 500;">${item.name}</td>
+                                <td style="padding: 1rem;">${item.date}</td>
+                                <td style="padding: 1rem;">
+                                    <span style="color: ${item.status === 'Submitted' ? '#166534' : '#ea580c'}; font-weight: 500;">${item.status}</span>
+                                </td>
+                                <td style="padding: 1rem;">
+                                ${item.file !== '-' ? '<a href="#" style="color: var(--color-primary);">View</a>' : '-'}
+                            </td>
+                            <td style="padding: 1rem;">
+                                ${item.status === 'Submitted' ? '<button class="btn btn-primary" style="padding: 4px 8px; font-size: 0.75rem;" onclick="alert(\'Grading Interface...\')">Grade</button>' : '-'}
+                            </td>
+                        </tr>
+                        `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+    }
+
+    // --- Teacher Download Center Module ---
+    function renderTeacherDownloadCenterModule() {
+      return `
+            <div style="background: white; border-radius: 12px; padding: 2rem; box-shadow: var(--shadow-sm); margin-bottom: 2rem;">
+                <h3>Upload Content</h3>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1rem;">
+                    <div>
+                        <label class="input-label">Content Title</label>
+                        <input type="text" class="input-field" placeholder="e.g. Physics Notes - Chapter 1">
+                    </div>
+                     <div>
+                        <label class="input-label">Content Type</label>
+                        <select class="input-field"><option>Assignment</option><option>Study Material</option><option>Syllabus</option></select>
+                    </div>
+                     <div>
+                        <label class="input-label">Class</label>
+                         <select class="input-field"><option>Class 10-A</option><option>Class 9-B</option></select>
+                    </div>
+                     <div>
+                        <label class="input-label">Upload File</label>
+                        <input type="file" class="input-field" style="padding: 0.6rem;">
+                    </div>
+                </div>
+                 <div style="margin-top: 1.5rem;">
+                    <label class="input-label">Description (Optional)</label>
+                    <textarea class="input-field" rows="2" placeholder="Description..."></textarea>
+                </div>
+                 <div style="margin-top: 1.5rem; text-align: right;">
+                    <button class="btn btn-primary" onclick="handleUploadContent(this)">Upload Content</button>
+                </div>
+            </div>
+
+
+         <h3>Uploaded Content List</h3>
+         <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm); margin-top: 1rem;">
+             <table style="width: 100%; text-align: left; border-collapse: collapse;">
+                <thead style="background: #f8fafc; color: var(--color-text-muted);">
+                    <tr>
+                        <th style="padding: 1rem;">Content Title</th>
+                        <th style="padding: 1rem;">Type</th>
+                        <th style="padding: 1rem;">Class</th>
+                        <th style="padding: 1rem;">Date</th>
+                        <th style="padding: 1rem;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${[
+          { title: 'Physics Notes - Force', type: 'Study Material', cls: '10-A', date: 'Dec 10, 2025' },
+          { title: 'Maths Formulas PDF', type: 'Study Material', cls: '9-B', date: 'Dec 05, 2025' },
+          { title: 'Chemistry Lab Manual', type: 'Syllabus', cls: '10-A', date: 'Nov 20, 2025' },
+        ].map(item => `
+                        <tr style="border-bottom: 1px solid #f1f5f9;">
+                            <td style="padding: 1rem; font-weight: 500;">${item.title}</td>
+                            <td style="padding: 1rem;">${item.type}</td>
+                            <td style="padding: 1rem;">${item.cls}</td>
+                            <td style="padding: 1rem;">${item.date}</td>
+                            <td style="padding: 1rem;">
+                                <button class="btn" style="padding: 4px 8px; font-size: 0.75rem;" onclick="handleDownload(this)"><i data-feather="download"></i></button>
+                                <button class="btn" style="padding: 4px 8px; font-size: 0.75rem; color: #dc2626;" onclick="handleDeleteContent(this)"><i data-feather="trash-2"></i></button>
+                            </td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+             </table>
+         </div>
+    `;
+    }
+
+    // --- Teacher Communication Module ---
+    function renderTeacherCommunicateModule() {
+      return `
+            <div style="background: white; border-radius: 12px; padding: 2rem; box-shadow: var(--shadow-sm); margin-bottom: 2rem;">
+                <h3>Send New Message</h3>
+                <div style="gap: 1.5rem; margin-top: 1rem;">
+                    <div style="display: flex; gap: 1rem; margin-bottom: 1rem;">
+                        <div style="flex: 1;">
+                            <label class="input-label">Title</label>
+                            <input type="text" id="msg-title" class="input-field" placeholder="Message Title">
+                        </div>
+                         <div style="flex: 1;">
+                            <label class="input-label">Date</label>
+                             <input type="date" id="msg-date" class="input-field" value="${new Date().toISOString().split('T')[0]}">
+                        </div>
+                    </div>
+                     <div style="margin-bottom: 1rem;">
+                        <label class="input-label">Message To</label>
+                        <div style="display: flex; gap: 2rem; align-items: center; margin-top: 0.5rem;" id="msg-recipients">
+                            <label style="display: flex; align-items: center; gap: 0.5rem;"><input type="checkbox" value="Students" checked> Students</label>
+                            <label style="display: flex; align-items: center; gap: 0.5rem;"><input type="checkbox" value="Parents"> Parents</label>
+                            <label style="display: flex; align-items: center; gap: 0.5rem;"><input type="checkbox" value="Class 10-A"> Specific Class (10-A)</label>
+                        </div>
+                    </div>
+                     <div style="margin-bottom: 1.5rem;">
+                        <label class="input-label">Message Body</label>
+                        <textarea id="msg-body" class="input-field" rows="4" placeholder="Type your message here..."></textarea>
+                    </div>
+                     <div style="text-align: right;">
+                        <button class="btn btn-primary" onclick="sendBroadcastMessage()"><i data-feather="send" style="width: 16px; margin-right: 6px;"></i> Send Message</button>
+                    </div>
+                </div>
+            </div>
+
+
+         <h3>Message History</h3>
+         <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm); margin-top: 1rem;">
+             <table style="width: 100%; text-align: left; border-collapse: collapse;">
+                <thead style="background: #f8fafc; color: var(--color-text-muted);">
+                    <tr>
+                        <th style="padding: 1rem;">Title</th>
+                        <th style="padding: 1rem;">Message</th>
+                        <th style="padding: 1rem;">Date</th>
+                        <th style="padding: 1rem;">Recipient</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${(JSON.parse(localStorage.getItem('zenith_messages')) || []).map(item => `
+                        <tr style="border-bottom: 1px solid #f1f5f9;">
+                            <td style="padding: 1rem; font-weight: 500;">${item.title}</td>
+                            <td style="padding: 1rem; color: var(--color-text-muted);">${item.body}</td>
+                            <td style="padding: 1rem;">${item.date}</td>
+                            <td style="padding: 1rem;">${item.recipients}</td>
+                        </tr>
+                    `).join('')}
+                    ${!(localStorage.getItem('zenith_messages')) ? '<tr><td colspan="4" style="padding: 2rem; text-align: center;">No messages sent yet.</td></tr>' : ''}
+                </tbody>
+             </table>
+         </div>
+    `;
+    }
+
+    // --- Student Modules ---
+    function renderStudentOverviewModule() {
+      return `
+        <div style="background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%); color: white; padding: 2rem; border-radius: 12px; margin-bottom: 2rem; display: flex; align-items: center; justify-content: space-between;">
+           <div>
+              <h2 style="color: white; margin-bottom: 0.5rem;">Welcome back, Aarav!</h2>
+              <p style="opacity: 0.9;">You have <strong>2 assignments</strong> pending for today. Keep up the good work!</p>
+           </div>
+           <div style="background: rgba(255,255,255,0.2); padding: 1rem; border-radius: 8px; text-align: center;">
+              <div style="font-size: 0.8rem; opacity: 0.9;">Attendance</div>
+              <div style="font-size: 1.5rem; font-weight: 700;">85%</div>
+           </div>
+        </div>
+
+        <div class="stats-grid">
+           <div class="stat-card">
+              <div class="stat-label">Fees Due</div>
+              <div class="stat-value" style="color: #dc2626;">₹5,000</div>
+              <div style="font-size: 0.8rem; color: var(--color-text-muted); margin-top: 0.5rem;">Next Due: Jan 15</div>
+           </div>
+           <div class="stat-card">
+              <div class="stat-label">Pending Homework</div>
+              <div class="stat-value">2</div>
+              <div style="font-size: 0.8rem; color: var(--color-text-muted); margin-top: 0.5rem;">Maths, Science</div>
+           </div>
+           <div class="stat-card">
+              <div class="stat-label">Next Exam</div>
+              <div class="stat-value">12 Days</div>
+              <div style="font-size: 0.8rem; color: var(--color-text-muted); margin-top: 0.5rem;">Maths Term 1</div>
+           </div>
+           <div class="stat-card">
+              <div class="stat-label">Library Books</div>
+              <div class="stat-value">1</div>
+              <div style="font-size: 0.8rem; color: var(--color-text-muted); margin-top: 0.5rem;">Science Encyclopedia</div>
+           </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 2rem;">
+            <div style="background: white; border-radius: 12px; padding: 1.5rem; box-shadow: var(--shadow-sm);">
+               <h3 style="margin-bottom: 1rem;">Today's Schedule</h3>
+               <div style="display: flex; flex-direction: column; gap: 1rem;">
+                  ${[
+          { time: '09:00 AM', subject: 'Mathematics', teacher: 'Mrs. Verma', room: 'Class 10-A' },
+          { time: '10:00 AM', subject: 'Physics', teacher: 'Mr. Singh', room: 'Lab 2' },
+          { time: '11:00 AM', subject: 'English', teacher: 'Ms. Das', room: 'Class 10-A' },
+          { time: '12:00 PM', subject: 'Lunch Break', teacher: '-', room: 'Cafeteria' },
+        ].map(item => `
+                     <div style="display: flex; align-items: center; padding: 0.75rem; border-left: 4px solid var(--color-primary); background: #f8fafc; border-radius: 4px;">
+                        <div style="width: 100px; font-weight: 600; color: var(--color-text-muted);">${item.time}</div>
+                        <div style="flex: 1;">
+                           <div style="font-weight: 600;">${item.subject}</div>
+                           <div style="font-size: 0.85rem; color: var(--color-text-muted);">${item.teacher} • ${item.room}</div>
+                        </div>
+                     </div>
+                  `).join('')}
+               </div>
+            </div>
+
+            <div style="background: white; border-radius: 12px; padding: 1.5rem; box-shadow: var(--shadow-sm);">
+               <h3 style="margin-bottom: 1rem;">Notice Board</h3>
+               <div style="display: flex; flex-direction: column; gap: 1rem;">
+                  ${(JSON.parse(localStorage.getItem('zenith_messages')) || []).slice(0, 5).map(msg => `
+                  <div style="padding-bottom: 1rem; border-bottom: 1px solid #f1f5f9;">
+                     <div style="font-weight: 600; font-size: 0.95rem;">${msg.title}</div>
+                     <div style="font-size: 0.85rem; color: var(--color-text-muted); margin: 0.25rem 0;">${msg.date}</div>
+                     <p style="font-size: 0.9rem; color: var(--color-text-main);">${msg.body}</p>
+                     <div style="font-size: 0.75rem; color: var(--color-primary); margin-top: 0.25rem;">From: ${msg.sender}</div>
+                  </div>
+                  `).join('')}
+                  ${!localStorage.getItem('zenith_messages') ? '<p style="color: var(--color-text-muted);">No new notices.</p>' : ''}
+               </div>
+            </div>
+        </div>
+    `;
+    }
+
+
+    function renderStudentFeesModule() {
+      return `
+        <div class="stats-grid">
+           <div class="stat-card">
+              <div class="stat-label">Total Fees (Yearly)</div>
+              <div class="stat-value">₹1,20,000</div>
+              <div style="font-size: 0.8rem; color: var(--color-text-muted); margin-top: 0.5rem;">Academic Year 2025-26</div>
+           </div>
+           <div class="stat-card">
+              <div class="stat-label">Paid Amount</div>
+              <div class="stat-value" style="color: #166534;">₹85,000</div>
+              <div style="font-size: 0.8rem; color: var(--color-text-muted); margin-top: 0.5rem;">Verified</div>
+           </div>
+           <div class="stat-card">
+              <div class="stat-label">Pending Due</div>
+              <div class="stat-value" style="color: #dc2626;">₹35,000</div>
+              <div style="font-size: 0.8rem; color: var(--color-text-muted); margin-top: 0.5rem;">Due Date: Jan 15, 2026</div>
+           </div>
+           <div class="stat-card" style="display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;">
+              <button class="btn btn-primary" onclick="alert('Redirecting to Payment Gateway...')" style="width: 100%; height: 100%; font-size: 1.1rem;">
+                <i data-feather="credit-card" style="margin-right: 8px;"></i> Pay Now
+              </button>
+           </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 2rem;">
+            <div style="background: white; border-radius: 12px; padding: 1.5rem; box-shadow: var(--shadow-sm);">
+               <h3 style="margin-bottom: 1rem;">Fee Breakdown</h3>
+               <table style="width: 100%; text-align: left; border-collapse: collapse;">
+                  <thead style="background: #f8fafc; color: var(--color-text-muted);">
+                      <tr>
+                          <th style="padding: 1rem;">Description</th>
+                          <th style="padding: 1rem;">Due Date</th>
+                          <th style="padding: 1rem;">Amount</th>
+                          <th style="padding: 1rem;">Status</th>
+                      </tr>
+                  </thead>
+                  <tbody>
+                      ${[
+          { desc: 'Tuition Fee - Term 1', date: 'Apr 10, 2025', amt: '40,000', status: 'Paid' },
+          { desc: 'Admission Fee', date: 'Apr 10, 2025', amt: '25,000', status: 'Paid' },
+          { desc: 'Lab & Library Charges', date: 'Jul 10, 2025', amt: '20,000', status: 'Paid' },
+          { desc: 'Tuition Fee - Term 2', date: 'Jan 15, 2026', amt: '30,000', status: 'Pending' },
+          { desc: 'Transport Fee (Q4)', date: 'Jan 15, 2026', amt: '5,000', status: 'Pending' },
+        ].map(item => `
+                          <tr style="border-bottom: 1px solid #f1f5f9;">
+                              <td style="padding: 1rem; font-weight: 500;">${item.desc}</td>
+                              <td style="padding: 1rem;">${item.date}</td>
+                              <td style="padding: 1rem;">₹${item.amt}</td>
+                              <td style="padding: 1rem;">
+                                  <span style="color: ${item.status === 'Paid' ? '#166534' : '#dc2626'}; background: ${item.status === 'Paid' ? '#dcfce7' : '#fee2e2'}; padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: 600;">${item.status}</span>
+                              </td>
+                          </tr>
+                      `).join('')}
+                  </tbody>
+               </table>
+            </div>
+
+            <div style="background: white; border-radius: 12px; padding: 1.5rem; box-shadow: var(--shadow-sm);">
+               <h3 style="margin-bottom: 1rem;">Recent Payments</h3>
+               <div style="display: flex; flex-direction: column; gap: 1rem;">
+                  ${[
+          { date: 'Jul 12, 2025', id: 'TXN882910', amt: '20,000' },
+          { date: 'Apr 10, 2025', id: 'TXN110293', amt: '65,000' },
+        ].map(item => `
+                     <div style="padding: 1rem; border: 1px solid #f1f5f9; border-radius: 8px;">
+                        <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                            <span style="font-weight: 600;">₹${item.amt}</span>
+                            <span style="font-size: 0.85rem; color: var(--color-text-muted);">${item.date}</span>
+                        </div>
+                        <div style="font-size: 0.85rem; color: var(--color-text-muted);">ID: ${item.id}</div>
+                        <div style="margin-top: 0.5rem; text-align: right;">
+                             <button class="btn" style="padding: 4px 8px; font-size: 0.75rem; color: var(--color-primary);"><i data-feather="download" style="width: 14px; margin-right: 4px;"></i>Receipt</button>
+                        </div>
+                     </div>
+                  `).join('')}
+               </div>
+            </div>
+        </div>
+    `;
+    }
+
+
+
+
+    function renderStudentTimetableModule() {
+      const timeSlots = ['09:00 - 10:00', '10:00 - 11:00', '11:00 - 11:30', '11:30 - 12:30', '12:30 - 01:30'];
+      const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const schedule = {
+        'Monday': ['Maths', 'Physics', 'Break', 'Chemistry', 'English'],
+        'Tuesday': ['Physics', 'Maths', 'Break', 'Computer', 'History'],
+        'Wednesday': ['Chemistry', 'Biology', 'Break', 'Maths', 'Geography'],
+        'Thursday': ['Maths', 'English', 'Break', 'Physics', 'Sports'],
+        'Friday': ['Computer', 'Chemistry', 'Break', 'Biology', 'Maths'],
+        'Saturday': ['Activity', 'Maths', 'Break', 'Library', '-']
+      };
+
+      return `
+            <div style="background: white; border-radius: 12px; overflow-x: auto; box-shadow: var(--shadow-sm);">
+                <table style="width: 100%; text-align: center; border-collapse: collapse; min-width: 800px;">
+                  <thead style="background: #f8fafc; color: var(--color-text-muted);">
+                    <tr>
+                      <th style="padding: 1rem; text-align: left;">Time / Day</th>
+                      ${days.map(d => `<th style="padding: 1rem;">${d}</th>`).join('')}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${timeSlots.map((time, index) => `
+                            <tr style="border-bottom: 1px solid #f1f5f9;">
+                               <td style="padding: 1rem; text-align: left; font-weight: 500; color: var(--color-text-muted);">${time}</td>
+                               ${days.map(day => {
+        const subject = schedule[day][index];
+        let style = 'font-weight: 500;';
+        if (subject === 'Break') style += 'color: #ea580c; background: #fff7ed;';
+        else if (subject === '-') style += 'color: var(--color-text-muted);';
+        return `<td style="padding: 1rem; ${style}">${subject}</td>`;
+      }).join('')}
+                            </tr>
+                         `).join('')}
+                  </tbody>
+                </table>
+            </div>
+      `;
+    }
+
+
+    function renderStudentHomeworkModule() {
+      return `
+            <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+                <table style="width: 100%; text-align: left; border-collapse: collapse;">
+                  <thead style="background: #f8fafc; color: var(--color-text-muted);">
+                    <tr>
+                      <th style="padding: 1rem;">Subject</th>
+                      <th style="padding: 1rem;">Title</th>
+                      <th style="padding: 1rem;">Assigned</th>
+                      <th style="padding: 1rem;">Due Date</th>
+                      <th style="padding: 1rem;">Status</th>
+                      <th style="padding: 1rem;">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${[
+          { sub: 'Mathematics', title: 'Algebra Worksheet 3', assigned: 'Dec 20, 2025', due: 'Dec 25, 2025', status: 'Pending' },
+          { sub: 'Physics', title: 'Chapter 4 Q&A', assigned: 'Dec 18, 2025', due: 'Dec 22, 2025', status: 'Submitted' },
+          { sub: 'English', title: 'Essay on Environment', assigned: 'Dec 15, 2025', due: 'Dec 18, 2025', status: 'Late' },
+          { sub: 'Computer', title: 'HTML Basics Project', assigned: 'Dec 10, 2025', due: 'Dec 20, 2025', status: 'Peending' },
+        ].map(item => `
+                                    <tr style="border-bottom: 1px solid #f1f5f9;">
+                                        <td style="padding: 1rem; font-weight: 500;">${item.sub}</td>
+                                        <td style="padding: 1rem;">${item.title}</td>
+                                        <td style="padding: 1rem;">${item.assigned}</td>
+                                        <td style="padding: 1rem;">${item.due}</td>
+                                        <td style="padding: 1rem;">
+                                            <span style="display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 0.8rem; font-weight: 600; 
+                                                color: ${item.status === 'Submitted' ? '#166534' : item.status === 'Pending' ? '#ca8a04' : '#dc2626'}; 
+                                                background: ${item.status === 'Submitted' ? '#dcfce7' : item.status === 'Pending' ? '#fef9c3' : '#fee2e2'};">
+                                                ${item.status}
+                                            </span>
+                                        </td>
+                                        <td style="padding: 1rem;">
+                                            ${item.status === 'Submitted' ? '<button class="btn" style="padding: 4px 8px; font-size: 0.75rem; color: #166534;"><i data-feather="check"></i> Done</button>'
+            : '<button class="btn btn-primary" style="padding: 4px 8px; font-size: 0.75rem;">Upload</button>'}
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                  </tbody>
+                </table>
+            </div>
+      `;
+    }
+
+
+    function renderStudentReportCardModule() {
+      return `
+            <div style="background: white; padding: 2rem; border-radius: 12px; box-shadow: var(--shadow-sm);">
+                <div style="text-align: center; margin-bottom: 2rem; border-bottom: 2px solid #f1f5f9; padding-bottom: 1.5rem;">
+                    <h2 style="color: var(--color-primary); margin-bottom: 0.5rem;">Zenith High School</h2>
+                    <div style="color: var(--color-text-muted);">Annual Report Card • Session 2024-2025</div>
+                </div>
+                
+                <div style="display: flex; justify-content: space-between; margin-bottom: 2rem;">
+                    <div>
+                        <div><strong>Name:</strong> Aarav Sharma</div>
+                        <div><strong>Class:</strong> 10-A</div>
+                        <div><strong>Roll No:</strong> 21</div>
+                    </div>
+                     <div style="text-align: right;">
+                        <div><strong>Term:</strong> Final</div>
+                        <div><strong>Date:</strong> Dec 20, 2025</div>
+                    </div>
+                </div>
+
+                <table style="width: 100%; text-align: left; border-collapse: collapse; margin-bottom: 2rem;">
+                    <thead style="background: #f8fafc;">
+                        <tr>
+                            <th style="padding: 1rem; border: 1px solid #e2e8f0;">Subject</th>
+                            <th style="padding: 1rem; border: 1px solid #e2e8f0; text-align: center;">Max Marks</th>
+                            <th style="padding: 1rem; border: 1px solid #e2e8f0; text-align: center;">Marks Obtained</th>
+                            <th style="padding: 1rem; border: 1px solid #e2e8f0; text-align: center;">Grade</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${[
+          { sub: 'Mathematics', max: 100, obt: 92, gr: 'A+' },
+          { sub: 'Science', max: 100, obt: 88, gr: 'A' },
+          { sub: 'English', max: 100, obt: 85, gr: 'A' },
+          { sub: 'Social Studies', max: 100, obt: 90, gr: 'A+' },
+          { sub: 'Computer Applications', max: 100, obt: 95, gr: 'A+' },
+        ].map(item => `
+                            <tr>
+                                <td style="padding: 1rem; border: 1px solid #e2e8f0; font-weight: 500;">${item.sub}</td>
+                                <td style="padding: 1rem; border: 1px solid #e2e8f0; text-align: center;">${item.max}</td>
+                                <td style="padding: 1rem; border: 1px solid #e2e8f0; text-align: center;">${item.obt}</td>
+                                <td style="padding: 1rem; border: 1px solid #e2e8f0; text-align: center; font-weight: 600;">${item.gr}</td>
+                            </tr>
+                        `).join('')}
+                        <tr style="background: #f8fafc; font-weight: 700;">
+                            <td style="padding: 1rem; border: 1px solid #e2e8f0;">Total</td>
+                            <td style="padding: 1rem; border: 1px solid #e2e8f0; text-align: center;">500</td>
+                            <td style="padding: 1rem; border: 1px solid #e2e8f0; text-align: center;">450</td>
+                            <td style="padding: 1rem; border: 1px solid #e2e8f0; text-align: center;">90.0%</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div style="display: flex; justify-content: space-between; align-items: flex-end;">
+                    <div>
+                         <div style="font-weight: 600; margin-bottom: 0.5rem;">Remarks:</div>
+                         <p style="font-style: italic; color: var(--color-text-muted);">Excellent performance! Keep up the hard work.</p>
+                    </div>
+                    <div>
+                         <div style="border-top: 1px solid #ccc; padding-top: 0.5rem; width: 200px; text-align: center;">Principal's Signature</div>
+                    </div>
+                </div>
+
+                 <div style="margin-top: 2rem; text-align: center;">
+                    <button class="btn btn-primary" onclick="alert('Downloading PDF...')"><i data-feather="download" style="margin-right:8px;"></i> Download Report Card</button>
+                </div>
+            </div>
+      `;
+    }
+
+
+    // --- Parent Modules ---
+
+    function renderParentChildrenModule() {
+      return `
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 2rem;">
+          ${[
+          { name: 'Rahul Kumar', class: '10-A', roll: 21, dob: '15 Aug 2010', attendance: '85%', grade: 'A' },
+          { name: 'Priya Kumar', class: '6-B', roll: 12, dob: '22 Nov 2014', attendance: '92%', grade: 'A+' }
+        ].map(child => `
+                  <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm); border: 1px solid #e2e8f0;">
+                      <div style="background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%); padding: 1.5rem; color: white;">
+                          <div style="display: flex; align-items: center; gap: 1rem;">
+                              <div style="width: 60px; height: 60px; background: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--color-primary); font-weight: 700; font-size: 1.5rem;">
+                                  ${child.name.charAt(0)}
+                              </div>
+                              <div>
+                                  <h3 style="margin: 0; color: white;">${child.name}</h3>
+                                  <p style="margin: 0; opacity: 0.9; font-size: 0.9rem;">Class ${child.class} • Roll No: ${child.roll}</p>
+                              </div>
+                          </div>
+                      </div>
+                      <div style="padding: 1.5rem;">
+                          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem;">
+                              <div style="background: #f8fafc; padding: 1rem; border-radius: 8px; text-align: center;">
+                                  <div style="font-size: 0.8rem; color: var(--color-text-muted);">Attendance</div>
+                                  <div style="font-size: 1.2rem; font-weight: 600; color: #166534;">${child.attendance}</div>
+                              </div>
+                              <div style="background: #f8fafc; padding: 1rem; border-radius: 8px; text-align: center;">
+                                  <div style="font-size: 0.8rem; color: var(--color-text-muted);">Avg. Grade</div>
+                                  <div style="font-size: 1.2rem; font-weight: 600; color: var(--color-primary);">${child.grade}</div>
+                              </div>
+                          </div>
+                          <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 1rem;">
+                              <div style="font-size: 0.9rem; color: var(--color-text-muted);">
+                                  <i data-feather="calendar" style="width: 14px; margin-right: 4px;"></i> DOB: ${child.dob}
+                              </div>
+                              <button class="btn btn-primary" onclick="alert('Viewing full profile for ' + '${child.name}')">View Profile</button>
+                          </div>
+                      </div>
+                  </div>
+               `).join('')}
+        </div>
+      `;
+    }
+
+
+
+
+    function renderParentFeesModule() {
+      return `
+        <div style="margin-bottom: 2rem;">
+          <div style="background: linear-gradient(135deg, #1e293b 0%, #334155 100%); color: white; padding: 2rem; border-radius: 12px; display: flex; justify-content: space-between; align-items: center;">
+            <div>
+              <div style="opacity: 0.8; margin-bottom: 0.5rem;">Total Outstanding Fees</div>
+              <div style="font-size: 2.5rem; font-weight: 700;">₹45,500</div>
+              <div style="font-size: 0.9rem; opacity: 0.8; margin-top: 0.5rem;">Due by Jan 15, 2026</div>
+            </div>
+            <button class="btn btn-primary" onclick="alert('Proceeding to bulk payment...')" style="padding: 1rem 2rem; font-size: 1.1rem;">
+              Pay All Dues
+            </button>
+          </div>
+        </div>
+
+        <h3 style="margin-bottom: 1.5rem;">Pending Dues by Child</h3>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 1.5rem; margin-bottom: 3rem;">
+           ${[
+          {
+            name: 'Rahul Kumar', class: '10-A', fees: [
+              { desc: 'Tuition Fee - Term 2', amount: '30,000', due: 'Jan 15, 2026' },
+              { desc: 'Transport Fee (Q4)', amount: '5,000', due: 'Jan 15, 2026' }
+            ]
+          },
+          {
+            name: 'Priya Kumar', class: '6-B', fees: [
+              { desc: 'Tuition Fee - Term 2', amount: '10,500', due: 'Jan 15, 2026' }
+            ]
+          }
+        ].map(child => `
+              <div style="background: white; border-radius: 12px; padding: 1.5rem; box-shadow: var(--shadow-sm); border: 1px solid #e2e8f0;">
+                  <div style="display: flex; justify-content: space-between; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid #f1f5f9;">
+                      <h4 style="margin: 0;">${child.name}</h4>
+                      <span style="color: var(--color-text-muted); font-size: 0.9rem;">${child.class}</span>
+                  </div>
+                  <div style="display: flex; flex-direction: column; gap: 1rem;">
+                      ${child.fees.map(fee => `
+                          <div style="display: flex; justify-content: space-between; align-items: center;">
+                              <div>
+                                  <div style="font-weight: 500;">${fee.desc}</div>
+                                  <div style="font-size: 0.8rem; color: #dc2626;">Due: ${fee.due}</div>
+                              </div>
+                              <div style="text-align: right;">
+                                  <div style="font-weight: 600;">₹${fee.amount}</div>
+                                  <button class="btn btn-primary" style="padding: 4px 12px; font-size: 0.75rem; margin-top: 4px;" onclick="alert('Initiating payment for ${fee.desc}')">Pay</button>
+                              </div>
+                          </div>
+                      `).join('')}
+                  </div>
+              </div>
+           `).join('')}
+        </div>
+
+        <h3 style="margin-bottom: 1.5rem;">Payment History</h3>
+        <div style="background: white; border-radius: 12px; overflow: hidden; box-shadow: var(--shadow-sm);">
+            <table style="width: 100%; text-align: left; border-collapse: collapse;">
+                <thead style="background: #f8fafc; color: var(--color-text-muted);">
+                    <tr>
+                        <th style="padding: 1rem;">Receipt ID</th>
+                        <th style="padding: 1rem;">Date</th>
+                        <th style="padding: 1rem;">Student</th>
+                        <th style="padding: 1rem;">Description</th>
+                        <th style="padding: 1rem;">Amount</th>
+                        <th style="padding: 1rem;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${[
+          { id: 'TXN-99281', date: 'Dec 10, 2025', stud: 'Rahul Kumar', desc: 'Lab Charges', amt: '2,000' },
+          { id: 'TXN-99100', date: 'Nov 05, 2025', stud: 'Priya Kumar', desc: 'Tuition Fee - Term 1', amt: '10,500' },
+        ].map(txn => `
+                        <tr style="border-bottom: 1px solid #f1f5f9;">
+                            <td style="padding: 1rem; font-family: monospace; color: var(--color-text-muted);">${txn.id}</td>
+                            <td style="padding: 1rem;">${txn.date}</td>
+                            <td style="padding: 1rem;">${txn.stud}</td>
+                            <td style="padding: 1rem;">${txn.desc}</td>
+                            <td style="padding: 1rem;">₹${txn.amt}</td>
+                            <td style="padding: 1rem;">
+                                <button class="btn" style="padding: 4px 8px; font-size: 0.75rem;"><i data-feather="download"></i></button>
+                            </td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        </div>
+      `;
+    }
+
+
+    // --- Parent: Pay Fees Module ---
+    function renderParentPayFeesModule() {
+      setTimeout(() => feather.replace(), 100);
+      return `
+        <div style="background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%); color: white; padding: 2.5rem; border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); margin-bottom: 2rem; position: relative; overflow: hidden;">
+                <div style="position: absolute; top: -50%; right: -10%; width: 300px; height: 300px; background: rgba(255, 255, 255, 0.1); border-radius: 50%;"></div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 2rem; position: relative; z-index: 1;">
+                  <div style="text-align: center;">
+                    <div style="font-size: 0.9rem; opacity: 0.9; margin-bottom: 0.5rem; text-transform: uppercase;">Total Fees</div>
+                    <div style="font-size: 2.5rem; font-weight: 700; margin-bottom: 0.25rem;">₹45,000</div>
+                    <div style="font-size: 0.85rem; opacity: 0.8;">Academic Year 2025-26</div>
+                  </div>
+                  <div style="text-align: center;">
+                    <div style="font-size: 0.9rem; opacity: 0.9; margin-bottom: 0.5rem; text-transform: uppercase;">Paid Amount</div>
+                    <div style="font-size: 2.5rem; font-weight: 700; margin-bottom: 0.25rem;">₹30,000</div>
+                    <div style="font-size: 0.85rem; opacity: 0.8;">Last payment: Dec 10</div>
+                  </div>
+                  <div style="text-align: center;">
+                    <div style="font-size: 0.9rem; opacity: 0.9; margin-bottom: 0.5rem; text-transform: uppercase;">Balance Due</div>
+                    <div style="font-size: 2.5rem; font-weight: 700; margin-bottom: 0.25rem;">₹15,000</div>
+                    <div style="font-size: 0.85rem; opacity: 0.8;">Due: Jan 15, 2026</div>
+                  </div>
+                </div>
+        </div>
+
+        <div style="background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%); border: 2px solid #fbbf24; border-radius: var(--radius-md); padding: 1rem 1.5rem; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 1rem;">
+          <div style="font-size: 1.5rem;">🎉</div>
+          <div style="flex: 1;">
+            <div style="font-weight: 700; color: #92400e;">Early Payment Discount Available!</div>
+            <div style="font-size: 0.85rem; color: #78350f;">Pay before Dec 31st and get 5% discount. Save ₹750!</div>
+          </div>
+        </div>
+
+        <div style="background: white; border-radius: var(--radius-lg); padding: 2rem; box-shadow: var(--shadow-md); margin-bottom: 2rem;">
+          <h3 style="margin: 0 0 1.5rem 0;">Make Payment</h3>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem;">
+            <div class="input-group">
+              <label class="input-label">Amount to Pay (₹)</label>
+              <input type="number" class="input-field" value="15000" min="1" max="15000" id="pay-amount-input" oninput="updatePayBtn(this.value)">
+            </div>
+            <div class="input-group">
+              <label class="input-label">Payment For</label>
+              <select class="input-field">
+                <option>Quarter 3 Fees</option>
+                <option>Quarter 4 Fees</option>
+                <option>Annual Fees</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top: 1.5rem;">
+            <button class="btn btn-primary" onclick="alert('Payment processed successfully! Receipt ID: REC-2025-' + Math.floor(Math.random()*1000))">
+              <i data-feather="lock" style="width: 16px; margin-right: 6px;"></i>
+              <span id="pay-btn-text">Proceed to Pay ₹15,000</span>
+            </button>
+          </div>
+        </div>
+
+        <div style="background: white; border-radius: var(--radius-lg); padding: 2rem; box-shadow: var(--shadow-md);">
+          <h3 style="margin: 0 0 1.5rem 0;">Payment History</h3>
+          <div style="border-top: 1px solid #f1f5f9;">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 1.25rem 0; border-bottom: 1px solid #f1f5f9;">
+              <div>
+                <div style="font-weight: 600;">Quarter 2 Fees - 2025-26</div>
+                <div style="font-size: 0.85rem; color: var(--color-text-muted);">Dec 10, 2025 • Receipt #REC-2025-156</div>
+              </div>
+              <div style="text-align: right;">
+                <div style="font-size: 1.25rem; font-weight: 700; color: var(--color-primary);">₹15,000</div>
+                <span style="background: #dcfce7; color: #166534; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 600;">Paid</span>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 1.25rem 0; border-bottom: 1px solid #f1f5f9;">
+              <div>
+                <div style="font-weight: 600;">Quarter 1 Fees - 2025-26</div>
+                <div style="font-size: 0.85rem; color: var(--color-text-muted);">Sep 15, 2025 • Receipt #REC-2025-089</div>
+              </div>
+              <div style="text-align: right;">
+                <div style="font-size: 1.25rem; font-weight: 700; color: var(--color-primary);">₹15,000</div>
+                <span style="background: #dcfce7; color: #166534; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 600;">Paid</span>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 1.25rem 0;">
+              <div>
+                <div style="font-weight: 600;">Quarter 3 Fees - 2025-26</div>
+                <div style="font-size: 0.85rem; color: var(--color-text-muted);">Due: Jan 15, 2026</div>
+              </div>
+              <div style="text-align: right;">
+                <div style="font-size: 1.25rem; font-weight: 700; color: var(--color-primary);">₹15,000</div>
+                <span style="background: #fee2e2; color: #991b1b; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 600;">Pending</span>
+              </div>
+            </div>
+          </div>
+      `;
+    }
+
+    // --- Parent: Notice Board Module ---
+    function renderParentNoticeBoardModule() {
+      setTimeout(() => feather.replace(), 100);
+      return `
+        <div style="background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-dark) 100%); color: white; padding: 3rem 2.5rem; border-radius: var(--radius-lg); margin-bottom: 2rem; position: relative; overflow: hidden;">
+                <div style="position: absolute; right: 2rem; top: 50%; transform: translateY(-50%); font-size: 8rem; opacity: 0.15;">📢</div>
+                <h1 style="color: white; margin-bottom: 0.5rem; position: relative; z-index: 1;">Notice Board</h1>
+                <p style="opacity: 0.9; position: relative; z-index: 1; margin: 0;">Stay updated with the latest announcements and information</p>
+        </div>
+
+
+        <div style="background: white; border-radius: var(--radius-lg); box-shadow: var(--shadow-md); overflow: hidden; border-left: 5px solid #dc2626; margin-bottom: 1.5rem;">
+          <div style="padding: 2rem;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 1rem;">
+              <span style="background: #dbeafe; color: #1e40af; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.5rem;">
+                <i data-feather="book-open" style="width: 12px;"></i>
+                ACADEMIC
+              </span>
+              <span style="font-size: 0.85rem; color: var(--color-text-muted);">
+                <i data-feather="calendar" style="width: 14px;"></i>
+                Dec 20, 2025
+              </span>
+            </div>
+            <h2 style="font-size: 1.5rem; font-weight: 700; margin-bottom: 0.75rem;">Final Term Examination Schedule Released</h2>
+            <p style="color: var(--color-text-muted); line-height: 1.7; margin-bottom: 1.5rem;">
+              Dear Students and Parents, the final term examination schedule for Academic Year 2025-26 has been released. 
+              Examinations will commence from January 15, 2026. Students are advised to prepare accordingly.
+            </p>
+            <div style="display: flex; gap: 2rem; padding-top: 1.5rem; border-top: 1px solid #f1f5f9;">
+              <div style="font-size: 0.9rem; color: var(--color-text-muted);">
+                <i data-feather="user"></i> Posted by: Principal's Office
+              </div>
+              <div style="font-size: 0.9rem; color: var(--color-text-muted);">
+                <i data-feather="users"></i> For: All Students (Class 9-12)
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="background: white; border-radius: var(--radius-lg); box-shadow: var(--shadow-md); overflow: hidden; border-left: 5px solid #dc2626; margin-bottom: 1.5rem;">
+          <div style="padding: 2rem;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 1rem;">
+              <span style="background: #d1fae5; color: #065f46; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 600;">HOLIDAY</span>
+              <span style="font-size: 0.85rem; color: var(--color-text-muted);">Dec 18, 2025</span>
+            </div>
+            <h2 style="font-size: 1.5rem; font-weight: 700; margin-bottom: 0.75rem;">Winter Vacation - School Closure Notice</h2>
+            <p style="color: var(--color-text-muted); line-height: 1.7;">
+              The school will remain closed for winter vacation from December 25, 2025, to January 5, 2026. 
+              Classes will resume on Monday, January 6, 2026.
+            </p>
+          </div>
+        </div>
+
+        <div style="background: white; border-radius: var(--radius-lg); box-shadow: var(--shadow-md); overflow: hidden; border-left: 5px solid #f59e0b; margin-bottom: 1.5rem;">
+          <div style="padding: 2rem;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 1rem;">
+              <span style="background: #fce7f3; color: #be123c; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 600;">EVENT</span>
+              <span style="font-size: 0.85rem; color: var(--color-text-muted);">Dec 15, 2025</span>
+            </div>
+            <h2 style="font-size: 1.5rem; font-weight: 700; margin-bottom: 0.75rem;">Parent-Teacher Meeting - Class 10 & 12</h2>
+            <p style="color: var(--color-text-muted); line-height: 1.7;">
+              A special PTM is scheduled for Saturday, December 21, 2025, from 9:00 AM to 1:00 PM. 
+              Parents are requested to attend without fail.
+            </p>
+          </div>
+        </div>
+
+        <div style="background: white; border-radius: var(--radius-lg); box-shadow: var(--shadow-md); overflow: hidden; border-left: 5px solid var(--color-accent); margin-bottom: 1.5rem;">
+          <div style="padding: 2rem;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 1rem;">
+              <span style="background: #f3f4f6; color: #374151; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 600;">GENERAL</span>
+              <span style="font-size: 0.85rem; color: var(--color-text-muted);">Dec 10, 2025</span>
+            </div>
+            <h2 style="font-size: 1.5rem; font-weight: 700; margin-bottom: 0.75rem;">Library Books Return - Reminder</h2>
+            <p style="color: var(--color-text-muted); line-height: 1.7;">
+              Students who have borrowed books are requested to return them before December 22, 2025. Late fees: ₹5 per day.
+            </p>
+          </div>
+        </div>
+      `;
+    }
+
+
+    // Logout Helper
+    function logout() {
+      localStorage.clear();
+      window.location.href = 'index.html';
+    }
+
+    // ===================================
+    // RESPONSIVE MOBILE MENU FUNCTIONALITY
+    // ===================================
+
+    function toggleSidebar() {
+      const sidebar = document.getElementById('sidebar');
+      const overlay = document.querySelector('.sidebar-overlay');
+
+      sidebar.classList.toggle('active');
+      overlay.classList.toggle('active');
+
+      // Show/hide overlay
+      if (overlay.classList.contains('active')) {
+        overlay.style.display = 'block';
+      } else {
+        overlay.style.display = 'none';
+      }
+
+      // Re-render icons
+      feather.replace();
+    }
+
+    // Close sidebar when clicking on a nav item (mobile)
+    function closeSidebarOnMobile() {
+      if (window.innerWidth <= 1024) {
+        const sidebar = document.getElementById('sidebar');
+        const overlay = document.querySelector('.sidebar-overlay');
+
+        sidebar.classList.remove('active');
+        overlay.classList.remove('active');
+        overlay.style.display = 'none';
+      }
+    }
+
+    // Modify loadModule to close sidebar on mobile
+    const originalLoadModule = loadModule;
+    loadModule = function (moduleId) {
+      originalLoadModule(moduleId);
+      closeSidebarOnMobile();
+    };
+
+    // Profile Menu Toggle
+    function toggleProfileMenu(event) {
+      event.stopPropagation();
+      const menu = document.getElementById('profileMenu');
+      menu.classList.toggle('active');
+    }
+
+    // Close profile menu when clicking outside
+    document.addEventListener('click', function (event) {
+      const menu = document.getElementById('profileMenu');
+      const userProfile = document.querySelector('.user-profile');
+
+      if (menu && !userProfile.contains(event.target)) {
+        menu.classList.remove('active');
+      }
+    });
+
+    // About System Modal
+    function showAbout(event) {
+      event.stopPropagation();
+      alert('Zenith School Management System v1.0\n\nDeveloped for modern educational institutions.\n\n© 2025 Zenith SMS');
+      document.getElementById('profileMenu').classList.remove('active');
+    }
+
+    // Close sidebar when window resizes to desktop
+    window.addEventListener('resize', function () {
+      if (window.innerWidth > 1024) {
+        const sidebar = document.getElementById('sidebar');
+        const overlay = document.querySelector('.sidebar-overlay');
+
+        sidebar.classList.remove('active');
+        overlay.classList.remove('active');
+        overlay.style.display = 'none';
+      }
+    });
+
+    // Update current date
+    function updateCurrentDate() {
+      const dateEl = document.getElementById('currentDate');
+      if (dateEl) {
+        const options = { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' };
+        const today = new Date();
+        dateEl.textContent = today.toLocaleDateString('en-US', options);
+      }
+    }
+
+    // Initialize
+    updateCurrentDate();
+    feather.replace();
+  </script>
+</body>
+
+</html>
